@@ -12,7 +12,9 @@ The command expands each `forall` or `exists` domain before it sends the query t
 
 ## Before you start
 
-Start with a contract package from the upstream producer. Make sure Z3, cvc5 and `producer-execute` are available in your environment.
+Start with a contract package from the upstream producer. You need Z3, cvc5 and Engineering Assurance, whose `engineering-assurance` executable provides the `producer-execute` command that runs the solvers.
+
+`filament-analyze` has no released binary, so build it from a source checkout.
 
 ## Steps
 
@@ -20,7 +22,7 @@ Start with a contract package from the upstream producer. Make sure Z3, cvc5 and
 
    A domain can contain at most 1,024 elements. A larger collection fails with an input error. Other collection forms are rejected.
 
-2. **Run differential analysis.** Run this command from the workspace directory that contains `build/`. Use absolute paths for both solvers and `producer-execute`:
+2. **Run differential analysis.** Run this command from the workspace directory that contains `build/`. Use absolute paths without symbolic links for both solvers and for `engineering-assurance`, which you pass as `--producer-execute`:
 
    ```sh
    filament-analyze run-package \
@@ -28,7 +30,7 @@ Start with a contract package from the upstream producer. Make sure Z3, cvc5 and
      --output ./build/analysis-report.json \
      --z3 /usr/bin/z3 \
      --cvc5 /usr/bin/cvc5 \
-     --producer-execute /usr/bin/producer-execute \
+     --producer-execute /usr/local/bin/engineering-assurance \
      --request consistency
    ```
 

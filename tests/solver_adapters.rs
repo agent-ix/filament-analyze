@@ -157,9 +157,15 @@ fn script_body(mode: &str, pid_file: Option<&Path>) -> String {
         | "version_slow" => {
             "printf 'sat\\n'".to_owned()
         }
-        "slow_tree" => {
+        "slow_tree" | "stubborn_tree" => {
             let pid_file = pid_file.expect("pid file").display();
-            format!("/bin/sleep 30 & child=$!; printf '%s\\n%s\\n' $$ $child > '{pid_file}'; wait")
+            // An ignored SIGTERM is inherited by the child, so only SIGKILL ends this tree.
+            let trap = if mode == "stubborn_tree" {
+                "trap '' TERM; "
+            } else {
+                ""
+            };
+            format!("{trap}/bin/sleep 30 & child=$!; printf '%s\\n%s\\n' $$ $child > '{pid_file}'; wait")
         }
         other => panic!("unknown fake mode {other}"),
     };
@@ -646,7 +652,7 @@ fn process_exists(pid: i32) -> bool {
 }
 
 /// FR-003-AC-1: timeout and cancellation reap the whole isolated group in the numeric bound.
-#[trace("TC-005", "TC-006", "FR-003-AC-1", "NFR-001-AC-2")]
+#[trace("TC-005", "TC-006", "FR-003-AC-1", "NFR-001-AC-2", "NFR-001-M-3")]
 #[test]
 fn timeout_and_cancellation_cleanup_are_measured() {
     let mut durations = Vec::new();
@@ -695,6 +701,38 @@ fn timeout_and_cancellation_cleanup_are_measured() {
     let maximum = *durations.iter().max().expect("measurement");
     eprintln!("TC-005 cleanup_ms={durations:?} maximum_ms={maximum}");
     assert!(maximum <= 1_000);
+}
+
+/// NFR-001: the default profile's execution and cleanup ceilings, measured with the
+/// monotonic clock on a solver that never answers and ignores SIGTERM.
+#[trace("TC-005", "NFR-001-M-8")]
+#[test]
+fn the_default_time_ceilings_hold_on_a_monotonic_clock() {
+    assert_eq!(MAX_SOLVER_WALL_TIME_MS, 5_000);
+    assert_eq!(MAX_SOLVER_GRACEFUL_CLEANUP_MS, 100);
+    assert_eq!(MAX_SOLVER_CLEANUP_TIME_MS, 1_000);
+
+    let directory = TempDirectory::new("default-ceilings");
+    let pid_file = directory.path().join("pids");
+    let executable = make_script(directory.path(), "solver", "stubborn_tree", Some(&pid_file));
+    let config = config(SolverEngine::Z3, &executable, AdapterLimits::default());
+
+    let started = Instant::now();
+    let record = execute_solver(&query(), &config, &CancellationToken::default());
+    let total = started.elapsed();
+
+    assert_eq!(record.outcome(), SolverOutcome::TimedOut);
+    // The solver gets the whole wall limit, and the run ends within wall plus cleanup. The
+    // 500 ms beyond that covers the version probe and scheduling.
+    assert!(total >= Duration::from_millis(5_000), "{total:?}");
+    assert!(total <= Duration::from_millis(6_500), "{total:?}");
+    // SIGKILL follows the 100 ms grace period, not the 1,000 ms total: the upper bound
+    // leaves room for reaping on a loaded host.
+    let cleanup = record.cleanup_ms();
+    assert!((100..500).contains(&cleanup), "cleanup {cleanup} ms");
+    for pid in wait_for_pid_file(&pid_file) {
+        assert!(!process_exists(pid), "surviving process {pid}");
+    }
 }
 
 /// A failed process is never a decision, whatever its exit code means to Z3.

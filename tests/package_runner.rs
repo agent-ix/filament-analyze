@@ -1739,6 +1739,61 @@ fn help_lists_the_arguments_and_exit_classes() {
     }
 }
 
+/// The claims NFR-002 forbids: solver qualification, semantic accreditation, source-release
+/// approval, certification and assurance sufficiency.
+const FORBIDDEN_CLAIMS: [&str; 7] = [
+    "qualified",
+    "qualification",
+    "accredit",
+    "certif",
+    "release approv",
+    "release-approv",
+    "sufficien",
+];
+
+fn forbidden_claims(output: &str) -> Vec<&'static str> {
+    let output = output.to_lowercase();
+    FORBIDDEN_CLAIMS
+        .into_iter()
+        .filter(|claim| output.contains(claim))
+        .collect()
+}
+
+#[trace("NFR-002-M-3")]
+#[test]
+fn no_run_package_output_makes_an_authority_claim() {
+    assert_eq!(
+        forbidden_claims("Solver QUALIFIED and certified"),
+        ["qualified", "certif"],
+        "the scan finds a planted claim"
+    );
+
+    let help = finish({
+        let mut command = Command::new(BINARY);
+        command.args(["run-package", "--help"]).stdin(Stdio::null());
+        command
+    });
+    assert_eq!(forbidden_claims(&help.stdout), [""; 0], "{}", help.stdout);
+
+    // One report for each differential result: satisfied, refuted and non-conclusive.
+    let satisfiable = consistent();
+    let unsatisfiable = contradictory();
+    for (built, answer, code) in [
+        (&satisfiable, satisfiable.model.as_str(), 0),
+        (&unsatisfiable, "unsat\n", 1),
+        (&satisfiable, "unknown\n", 3),
+    ] {
+        let fixture = Fixture::new(&built.bytes);
+        fixture.both(answer, answer);
+        let run = fixture.run();
+        assert_eq!(run.code, Some(code), "{}", run.stderr);
+        let report = fixture.report().to_string();
+        for output in [&report, &run.stdout, &run.stderr] {
+            assert_eq!(forbidden_claims(output), [""; 0], "{output}");
+        }
+    }
+}
+
 #[trace("FR-009-AC-18")]
 #[test]
 fn a_symlinked_component_exits_two() {

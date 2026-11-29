@@ -28,7 +28,7 @@ When delegate-and-remove names an external tool, the application SHALL compare t
 | --- | --- | --- |
 | FR-042-AC-1 | When the recorded path is keep-and-harden, each case in the review's adversarial set yields either an enclosure containing every enumerated reachable state or a typed Incomplete or Refused outcome. This criterion does not apply under the selected delegate-and-remove path. | Inspection (recorded disposition; test only when keep-and-harden is selected) |
 | FR-042-AC-2 | Under delegate-and-remove, reach, replay_hybrid, bind_hybrid_result and hybrid_method_outcome are absent from the crate, and no code path computes a hybrid enclosure inside the crate. | Inspection |
-| FR-042-AC-3 | Under delegate-and-remove, FR-007, FR-040, NFR-040, TC-013 and TC-040, including their index entries and test-matrix rows, are removed. | Inspection |
+| FR-042-AC-3 | Under delegate-and-remove, FR-007, FR-040, NFR-040, TC-013 and TC-040, including their index entries, are removed. | Inspection |
 | FR-042-AC-4 | For each fit case in TC-041 that returns an enclosure, the enclosure contains every state reached by the independent oracle for every mode and step. | Test |
 | FR-042-AC-5 | Under delegate-and-remove with a named tool, the tool is started only through producer-execute with the time and output limits of NFR-001, and a stub executor records exactly one request per valid hybrid call. Malformed request models are rejected before producer-execute and cause zero external launches. | Test |
 | FR-042-AC-6 | Under delegate-and-remove with the configured tool none, every valid hybrid request ends Refused with reason `tool_not_configured`, producer-execute request count and external invocation count are both zero, and no enclosure is returned. | Test |

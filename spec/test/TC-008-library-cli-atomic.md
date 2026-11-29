@@ -16,7 +16,8 @@ Verify both public surfaces agree and failure cannot publish partial output.
 
 Render an authoritative request result through the library, then validate and publish those bytes
 through the CLI. Compare bytes and exit classes.
-Inject failures at each staged output boundary and compare destination and developer-tree digests.
+Inject failures at each staged output boundary and compare destination and developer-tree contents.
+Run `--version` and compare its output with the application version (FR-005-AC-8).
 
 V1 solver execution remains library-first because the CLI does not reconstruct trusted contract
 packages or exact solver configurations from JSON. The CLI refuses an existing destination and

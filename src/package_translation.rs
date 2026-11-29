@@ -1482,13 +1482,11 @@ impl<'a> Walker<'a> {
                 }
                 _ => None,
             });
-            if parameter_name == Some(binder_name) {
-                if binder.replace(position).is_some() {
-                    return Err(cannot_lower(
-                        node,
-                        "the quantifier binder name is ambiguous",
-                    ));
-                }
+            if parameter_name == Some(binder_name) && binder.replace(position).is_some() {
+                return Err(cannot_lower(
+                    node,
+                    "the quantifier binder name is ambiguous",
+                ));
             }
         }
         let Some(binder_node) = binder else {

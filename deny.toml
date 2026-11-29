@@ -33,6 +33,13 @@ exceptions = [
 [bans]
 multiple-versions = "allow"
 wildcards = "warn"
+# FR-003-AC-6: solvers run as separate processes; no solver library is linked.
+deny = [
+    { crate = "z3" },
+    { crate = "z3-sys" },
+    { crate = "cvc5" },
+    { crate = "cvc5-sys" },
+]
 
 [advisories]
 version = 2

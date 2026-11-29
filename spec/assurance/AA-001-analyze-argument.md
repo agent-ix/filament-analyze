@@ -72,8 +72,8 @@ dependency candidate, retained measurements, open limitations, assumptions, and 
 ## Current Foundation Claim
 
 The foundation defines verifiable requirements, architecture, controls, measurements, tests, and a
-dependency-guarded plan. It makes no semantic implementation claim. All test-matrix rows remain
-planned and all subclaims remain open until native issues and independent review complete.
+dependency-guarded plan. It makes no semantic implementation claim. All subclaims remain open until
+native issues and independent review complete.
 
 ## Challenges
 

@@ -31,7 +31,7 @@ operations:
     entry_point: src/solver.rs execute_solver
     current: implemented library execution with caller-supplied query and solver configuration
     output: SolverRecord
-    semantics: bounded argv-based execution of the configured engine and executable path; retain the observed solver version without a version or executable digest pin
+    semantics: bounded argv-based execution of the configured engine and executable path; retain the observed solver version
   - name: conclude
     entry_point: src/analysis.rs classify_analysis
     current: classifies the logical solver outcome; failed SAT replay retains that status and records Incomplete explanation without a verified model
@@ -104,7 +104,7 @@ classification contract. PGM-01 envelope production is outside this report contr
 
 Cargo.toml and Cargo.lock declare and resolve the `filament-contract-model` crate from the
 `filament-contract-ir` repository. The runtime
-report uses `filament.differential-report/v2`, a closed contract without `contractIrRevision`. It
+report uses `filament.differential-report/v2`, a closed contract. It
 retains producer application name/version and canonical clause, binding, request and query
 identities plus raw solver-stream bytes, and, for a selected run only, the closed `selection` member of
 FR-005 naming selected and excluded clause ids. The standalone validator accepts v2 only; the bound

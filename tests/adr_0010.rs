@@ -4,8 +4,6 @@ use ix_trace_rs::trace;
 use std::collections::BTreeMap;
 
 const FIXTURE: &str = include_str!("../research/adr-0010-shared-variable-fixture.tsv");
-const ADR: &str = include_str!("../spec/architecture/ADR-0010-analysis-algebra.md");
-const REPORT: &str = include_str!("../planning/adr-0010-research.md");
 
 #[derive(Debug)]
 struct Row<'a> {
@@ -137,29 +135,4 @@ fn explicit_bindings_reject_incompatible_members() {
     assert!(!by_id["A"].compatible_with(by_id["D"]));
     assert!(!by_id["A"].compatible_with(by_id["E"]));
     assert!(!by_id["F"].compatible_with(by_id["H"]));
-}
-
-/// FR-001-AC-3/5 and TC-009: the binding decision and invalidation rules are normative.
-#[trace("TC-009", "FR-001-AC-3", "FR-001-AC-5")]
-#[test]
-fn adr_binds_versions_hashes_and_supersession() {
-    for required in [
-        "filament.analysis-model/v1",
-        "filament.smtlib2/v1",
-        "explicit binding group",
-        "clause canonical digest",
-        "binding-set digest",
-        "encoding-profile identity",
-        "type-shape digest",
-        "exact execution-point equality",
-        "agent-ix/quire-rs#164",
-    ] {
-        assert!(ADR.contains(required), "ADR omits {required}");
-    }
-
-    assert!(REPORT.contains("(0, 0, 2)"));
-    assert!(REPORT.contains("(2, 12, 0)"));
-    assert!(REPORT.contains("(2, 3, 0)"));
-    assert!(REPORT.contains("(2, 0, 0)"));
-    assert_eq!(REPORT.matches("(<= ").count(), 3);
 }

@@ -648,8 +648,8 @@ fn malformed_binding_sets_are_rejected_before_query_generation() {
         .any(|error| error.message().contains("is not referenced")));
 }
 
-/// ADR-0010 and TC-009: type shape ignores owner but changes with complete structure.
-#[trace("TC-002", "TC-009", "TC-010", "FR-001-AC-3")]
+/// ADR-0010: type shape ignores owner but changes with complete structure.
+#[trace("TC-002", "TC-010", "FR-001-AC-3")]
 #[test]
 fn type_shape_is_owner_independent_and_structural() {
     let left = boolean_environment("REQ-left", 1, &["active"]);
@@ -812,8 +812,4 @@ fn capability_contract_is_explicit() {
             .unsupported_constructs
             .contains(&unsupported));
     }
-
-    let lock = include_str!("../Cargo.lock");
-    assert!(!lock.contains("name = \"z3\""));
-    assert!(!lock.contains("name = \"cvc5\""));
 }

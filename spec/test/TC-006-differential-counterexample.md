@@ -65,7 +65,7 @@ existing CLI boundary (the built `filament-analyze run-package` binary spawned a
 the same package bytes and the same stub `producer-execute` results. No package document is committed
 (FR-009-AC-27): each package is built at test time by the builder named here in
 `tests/package_runner.rs`, and each stub result is the `producer-execution-result/v1` line the case
-states. A case id names the case; it is not a digest of its inputs.
+states.
 
 | Case | Package, built at test time | Engine results | Exit | Report |
 |---|---|---|---|---|
@@ -93,9 +93,7 @@ executable, Z3 or cvc5 is absent, and such a skip is not positive evidence for a
 
 Real engines are a measured local lane under FR-009-AC-39: RP-SAT and RP-UNSAT are repeated with the real
 `engineering-assurance` executable and real Z3 and cvc5, and RP-TIMEOUT with a stalled stub solver
-through the real executable (NFR-003-AC-1). The run identity (the application version and the solver
-identities) is the one the report already carries; the corpus adds no pin, digest or manifest of its
-inputs or outputs.
+through the real executable (NFR-003-AC-1).
 
 ## Expected Results
 

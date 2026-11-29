@@ -8,6 +8,7 @@ use ix_cli_kit::{
     exit::caller_exit_code,
     streams::{write_primary_stdout, Diagnostics, Record},
 };
+use ix_trace_rs::implements;
 use serde_json::Value;
 
 fn main() -> ExitCode {
@@ -38,6 +39,7 @@ fn run() -> Result<u8, (u8, String)> {
     match arguments.next().as_deref().and_then(|name| name.to_str()) {
         Some("publish-report") => {}
         Some("run-package") => return run_package_command(arguments),
+        Some("--version") if arguments.next().is_none() => return print_version(),
         _ => {
             return Err((
                 2,
@@ -68,6 +70,13 @@ fn run() -> Result<u8, (u8, String)> {
     Ok(exit_class)
 }
 
+#[implements("FR-005-AC-8")]
+fn print_version() -> Result<u8, (u8, String)> {
+    let line = format!("filament-analyze {}\n", env!("CARGO_PKG_VERSION"));
+    write_primary_stdout(line.as_bytes()).map_err(|error| (4, error.to_string()))?;
+    Ok(0)
+}
+
 fn run_package_command(arguments: impl Iterator<Item = OsString>) -> Result<u8, (u8, String)> {
     match parse_run_package_arguments(arguments)
         .map_err(|error| (error.class(), error.to_string()))?
@@ -96,5 +105,7 @@ fn report_exit_class(bytes: &[u8], disposition: DifferentialDisposition) -> Resu
 }
 
 fn usage() -> String {
-    "usage: filament-analyze publish-report --input REPORT.json --output NEW_REPORT.json".to_owned()
+    "usage: filament-analyze publish-report --input REPORT.json --output NEW_REPORT.json\n       \
+     filament-analyze --version"
+        .to_owned()
 }

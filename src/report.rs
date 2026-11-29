@@ -7,9 +7,9 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use ix_trace_rs::implements;
 use serde::Serialize;
 use serde_json::{json, Value};
-use ix_trace_rs::implements;
 
 use crate::{
     classify_analysis, execute_solver, AnalysisConclusion, AnalysisStatus, CancellationToken,

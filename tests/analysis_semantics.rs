@@ -826,7 +826,15 @@ fn official_z3_cvc5_differential_corpus_agrees() {
 }
 
 /// FR-005-AC-1/2/4: one canonical renderer backs validation and no-replace atomic publication.
-#[trace("TC-007", "TC-008", "FR-005-AC-1", "FR-005-AC-2", "FR-005-AC-4")]
+#[trace(
+    "TC-007",
+    "TC-008",
+    "FR-005-AC-1",
+    "FR-005-AC-2",
+    "FR-005-AC-4",
+    "NFR-001-M-1",
+    "NFR-002-M-1"
+)]
 #[test]
 fn report_bytes_are_canonical_reconstructed_and_published_without_overwrite() {
     let request =
@@ -1032,7 +1040,7 @@ fn report_bytes_are_canonical_reconstructed_and_published_without_overwrite() {
 /// `satisfied` one, resealed, and validated — and the CLI turned that into exit
 /// zero.
 ///
-#[trace("TC-007", "FR-005-AC-2", "NFR-002-AC-1", "NFR-002-AC-3")]
+#[trace("TC-007", "FR-005-AC-2", "NFR-002-AC-1", "NFR-002-AC-3", "NFR-002-M-1")]
 #[test]
 fn a_forged_conclusion_is_refused_by_re_derivation_from_retained_evidence() {
     let request =
@@ -1098,7 +1106,7 @@ fn a_forged_conclusion_is_refused_by_re_derivation_from_retained_evidence() {
     );
 }
 
-#[trace("TC-007", "FR-005-AC-6")]
+#[trace("TC-007", "FR-005-AC-6", "NFR-002-M-1")]
 #[test]
 fn differential_v2_requires_retained_identities_and_rejects_v1() {
     let request = AnalysisRequest::dead_antecedent(

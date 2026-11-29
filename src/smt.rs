@@ -5105,7 +5105,14 @@ mod tests {
         }
     }
 
-    #[trace("TC-030", "FR-033-AC-2", "NFR-031-AC-1", "NFR-031-AC-2")]
+    #[trace(
+        "TC-030",
+        "FR-033-AC-2",
+        "NFR-031-AC-1",
+        "NFR-031-AC-2",
+        "NFR-031-M-1",
+        "NFR-031-M-2"
+    )]
     #[test]
     fn bounded_quantifier_replay_handles_early_exit_and_limit() {
         let integer = ReplayTerm::Constant;

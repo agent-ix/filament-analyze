@@ -1104,7 +1104,7 @@ fn ordering_and_mixed_sort_comparisons_are_refused_at_statement_build() {
 
 /// FR-020-AC-7 and NFR-020-AC-2: permuting type, value, field and statement order preserves the
 /// query and the maps, and two records with the same fields stay distinct sorts.
-#[trace("TC-020", "FR-020-AC-7", "NFR-020-AC-2")]
+#[trace("TC-020", "FR-020-AC-7", "NFR-020-AC-2", "NFR-020-M-5")]
 #[test]
 fn permutation_preserves_bytes_and_equal_fields_stay_distinct() {
     let build = |reversed: bool| {
@@ -1146,7 +1146,7 @@ fn permutation_preserves_bytes_and_equal_fields_stay_distinct() {
 }
 
 /// NFR-020-AC-1: 64 fields per record are accepted and 65 are refused as a resource limit.
-#[trace("TC-020", "NFR-020-AC-1")]
+#[trace("TC-020", "NFR-020-AC-1", "NFR-020-M-2", "NFR-020-M-6")]
 #[test]
 fn record_field_bound_is_exact() {
     let at = |count: usize| {
@@ -1170,7 +1170,7 @@ fn record_field_bound_is_exact() {
 
 /// NFR-020-AC-1: a chain of 8 datatypes is accepted and 9 are refused, counting records, options
 /// and enums alike.
-#[trace("TC-020", "NFR-020-AC-1")]
+#[trace("TC-020", "NFR-020-AC-1", "NFR-020-M-3", "NFR-020-M-6")]
 #[test]
 fn datatype_depth_bound_is_exact() {
     // R1 { next: R2 }, ... with the last record holding a Boolean: depth is the record count.
@@ -1243,7 +1243,7 @@ fn datatype_depth_bound_is_exact() {
 
 /// NFR-020-AC-1: 256 datatypes per query are accepted and 257 are refused as a resource limit,
 /// counting each record and each distinct option payload once.
-#[trace("TC-020", "NFR-020-AC-1")]
+#[trace("TC-020", "NFR-020-AC-1", "NFR-020-M-4", "NFR-020-M-6")]
 #[test]
 fn datatype_count_bound_is_exact() {
     let at = |count: usize| {

@@ -1803,7 +1803,7 @@ mod tests {
     }
 
     /// FR-011-AC-7: `x + 1 > 0` over an unchecked expression with `x` at the maximum overflows.
-    #[trace("TC-017", "FR-011-AC-7", "NFR-004-AC-2")]
+    #[trace("TC-017", "FR-011-AC-7", "NFR-004-AC-2", "NFR-004-M-2", "NFR-004-M-3")]
     #[test]
     fn overflowing_evaluation_fails_instead_of_wrapping() {
         let unchecked = [compare_assertion("a", ComparisonOperator::Greater, 0)];

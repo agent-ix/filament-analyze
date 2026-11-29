@@ -425,7 +425,7 @@ fn bounded_quantifier_over_an_enum_body_declares_all_logic() {
 
 /// NFR-030-AC-1: instance counts summing to exactly 1,024 expand; one more takes the bounded
 /// form for a literal range. The budget is summed over all clauses.
-#[trace("TC-030", "NFR-030-AC-1", "FR-032-AC-3")]
+#[trace("TC-030", "NFR-030-AC-1", "FR-032-AC-3", "NFR-030-M-1")]
 #[test]
 fn budget_boundary_is_exactly_1024_instances() {
     let single = |width: i128| {
@@ -555,7 +555,7 @@ fn nested_width_100_example_expands_outer_and_bounds_inner() {
 
 /// NFR-030-AC-3: ranges of width 2^64 and 2^128, and nested ranges whose product exceeds 2^128,
 /// exceed the budget without wrapping or panicking, and take the bounded form.
-#[trace("TC-030", "NFR-030-AC-3")]
+#[trace("TC-030", "NFR-030-AC-3", "NFR-030-M-2")]
 #[test]
 fn huge_widths_exceed_the_budget_without_wrapping() {
     let two_pow_64 = 1_i128 << 64;
@@ -1091,7 +1091,7 @@ fn symbol_of(query: &QueryBundle, index: usize) -> String {
 
 /// NFR-032-AC-1: a solver that exceeds its wall-time limit on a bounded-quantifier query yields
 /// `timeout`, never `satisfied` or `refuted`.
-#[trace("TC-030", "NFR-032-AC-1")]
+#[trace("TC-030", "NFR-032-AC-1", "NFR-032-M-1")]
 #[test]
 fn a_stalled_solver_on_a_quantified_query_is_a_timeout() {
     let query = analysis_query(vec![bounded_fixture()]);
@@ -1110,7 +1110,7 @@ fn a_stalled_solver_on_a_quantified_query_is_a_timeout() {
 
 /// NFR-032-AC-2: a solver answering `unknown` on a bounded-quantifier query yields `unknown`
 /// for each engine, and the pair is not a conclusive agreement.
-#[trace("TC-030", "NFR-032-AC-2")]
+#[trace("TC-030", "NFR-032-AC-2", "NFR-032-M-1")]
 #[test]
 fn unknown_on_a_quantified_query_is_inconclusive() {
     let query = analysis_query(vec![bounded_fixture()]);
@@ -1273,7 +1273,14 @@ fn bounded_quantifier_models_replay_from_declared_bounds() {
 
 /// FR-033-AC-3 and NFR-031-AC-1: the public classifier preserves solver status while abstaining
 /// when typed replay would exceed its per-request instance limit.
-#[trace("TC-030", "FR-033-AC-3", "NFR-031-AC-1")]
+#[trace(
+    "TC-030",
+    "FR-033-AC-3",
+    "NFR-031-AC-1",
+    "NFR-031-M-1",
+    "NFR-031-M-2",
+    "NFR-004-M-2"
+)]
 #[test]
 fn classify_analysis_exposes_over_limit_replay_as_incomplete() {
     let formula = literal_range(
@@ -1300,7 +1307,7 @@ fn classify_analysis_exposes_over_limit_replay_as_incomplete() {
 
 /// FR-033-AC-6: every unusable declared range bound is incomplete and names that bound symbol;
 /// an inverted interval is the empty domain.
-#[trace("TC-030", "FR-033-AC-6")]
+#[trace("TC-030", "FR-033-AC-6", "NFR-004-M-2")]
 #[test]
 fn declared_range_bound_defects_are_named_and_inverted_range_is_empty() {
     let query = analysis_query(vec![bounded_fixture()]);

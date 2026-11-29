@@ -576,7 +576,7 @@ fn scalar_positions_reject_constructors_and_oversized_integers() {
 
 /// NFR-020 depth boundary in model parsing: a value of a depth-8 declared shape verifies, and a
 /// depth-9 text for that shape is `value_malformed`.
-#[trace("TC-020", "FR-021-AC-6", "NFR-020-AC-3")]
+#[trace("TC-020", "FR-021-AC-6", "NFR-020-AC-3", "NFR-020-M-3")]
 #[test]
 fn model_parsing_has_an_exact_depth_boundary() {
     let mut value_type = integer();

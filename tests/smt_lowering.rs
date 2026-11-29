@@ -213,7 +213,8 @@ fn implication(left: &str, right: &str) -> Expression {
     "FR-002-AC-3",
     "FR-002-AC-5",
     "FR-010-AC-9",
-    "NFR-001-AC-1"
+    "NFR-001-AC-1",
+    "NFR-001-M-1"
 )]
 #[test]
 fn golden_query_is_order_independent_and_source_mapped() {

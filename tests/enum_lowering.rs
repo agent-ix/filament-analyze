@@ -640,7 +640,7 @@ fn ordering_and_mixed_sorts_are_refused_at_statement_build() {
 
 /// FR-020-AC-7 and NFR-020-AC-2: permuting type, value, variant and statement order preserves the
 /// query, and two enums with identical variant names are distinct sorts.
-#[trace("TC-020", "FR-020-AC-7", "NFR-020-AC-2")]
+#[trace("TC-020", "FR-020-AC-7", "NFR-020-AC-2", "NFR-020-M-5")]
 #[test]
 fn permutation_preserves_bytes_and_equal_variants_stay_distinct() {
     let build = |reversed: bool| {
@@ -675,7 +675,7 @@ fn permutation_preserves_bytes_and_equal_variants_stay_distinct() {
 }
 
 /// NFR-020-AC-1: 256 variants are accepted and 257 are refused as a resource limit.
-#[trace("TC-020", "NFR-020-AC-1")]
+#[trace("TC-020", "NFR-020-AC-1", "NFR-020-M-1", "NFR-020-M-6")]
 #[test]
 fn variant_bound_is_exact() {
     let at = |count: usize| {
@@ -696,7 +696,7 @@ fn variant_bound_is_exact() {
 }
 
 /// NFR-020-AC-1: 256 datatypes per query are accepted and 257 are refused as a resource limit.
-#[trace("TC-020", "NFR-020-AC-1")]
+#[trace("TC-020", "NFR-020-AC-1", "NFR-020-M-4", "NFR-020-M-6")]
 #[test]
 fn datatype_count_bound_is_exact() {
     let at = |count: usize| {

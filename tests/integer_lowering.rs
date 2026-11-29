@@ -366,7 +366,7 @@ fn capability_contract_declares_the_integer_profile() {
 
 /// FR-010-AC-2/6 and NFR-004-AC-4: the satisfiable fixture lowers to a golden, byte-identical
 /// query; range assertions are unnamed and stay out of the assertion map.
-#[trace("TC-016", "FR-010-AC-2", "FR-010-AC-6", "NFR-004-AC-4")]
+#[trace("TC-016", "FR-010-AC-2", "FR-010-AC-6", "NFR-004-AC-4", "NFR-004-M-4")]
 #[test]
 fn satisfiable_fixture_lowers_to_the_golden_query() {
     let request = AnalysisRequest::consistency(vec![], sat_fixture(), vec![]).expect("request");
@@ -393,7 +393,7 @@ fn satisfiable_fixture_lowers_to_the_golden_query() {
 }
 
 /// FR-010-AC-6: statement and declaration order do not change the query or its maps.
-#[trace("TC-016", "FR-010-AC-6", "NFR-004-AC-4")]
+#[trace("TC-016", "FR-010-AC-6", "NFR-004-AC-4", "NFR-004-M-4")]
 #[test]
 fn lowering_is_order_independent() {
     let ty = narrow();
@@ -549,7 +549,7 @@ fn constant_subtrees_fold_and_other_terms_keep_their_shape() {
 
 /// FR-010-AC-4 and NFR-004-AC-1: terms outside linear integer arithmetic are refused with a
 /// stable diagnostic naming the class, and no query is produced.
-#[trace("TC-016", "FR-010-AC-4", "NFR-004-AC-1")]
+#[trace("TC-016", "FR-010-AC-4", "NFR-004-AC-1", "NFR-004-M-1")]
 #[test]
 fn non_linear_and_unsupported_terms_are_refused() {
     let ty = narrow();
@@ -621,7 +621,7 @@ fn non_linear_and_unsupported_terms_are_refused() {
 }
 
 /// FR-010-AC-10 and NFR-004-AC-2: literals at the 128-bit extremes lower exactly.
-#[trace("TC-016", "FR-010-AC-10", "NFR-004-AC-2")]
+#[trace("TC-016", "FR-010-AC-10", "NFR-004-AC-2", "NFR-004-M-3")]
 #[test]
 fn extreme_literals_lower_without_wrap_or_clamp() {
     let full = integer_type(i128::MIN, i128::MAX, OverflowPolicy::Reject);
@@ -969,7 +969,7 @@ fn boolean_and_integer_symbols_mix_in_one_model() {
 }
 
 /// FR-011-AC-3: a model that falsifies the assertion is incomplete, naming that assertion.
-#[trace("TC-017", "FR-011-AC-3", "FR-011-AC-8")]
+#[trace("TC-017", "FR-011-AC-3", "FR-011-AC-8", "NFR-004-M-2")]
 #[test]
 fn a_false_assertion_is_reported_incomplete() {
     let request = AnalysisRequest::consistency(vec![], sat_fixture(), vec![]).expect("request");
@@ -985,7 +985,7 @@ fn a_false_assertion_is_reported_incomplete() {
 }
 
 /// FR-011-AC-4 and AC-8: missing, unknown, repeated and mis-sorted symbols.
-#[trace("TC-017", "FR-011-AC-4", "FR-011-AC-8")]
+#[trace("TC-017", "FR-011-AC-4", "FR-011-AC-8", "NFR-004-M-2")]
 #[test]
 fn symbol_set_defects_have_their_reasons() {
     let request = AnalysisRequest::consistency(vec![], sat_fixture(), vec![]).expect("request");
@@ -1030,7 +1030,7 @@ fn symbol_set_defects_have_their_reasons() {
 }
 
 /// FR-011-AC-5: one outside each bound fails; each bound itself verifies.
-#[trace("TC-017", "FR-011-AC-5", "FR-011-AC-8")]
+#[trace("TC-017", "FR-011-AC-5", "FR-011-AC-8", "NFR-004-M-1", "NFR-004-M-2")]
 #[test]
 fn declared_bounds_are_checked_directly() {
     let query = bounded_query();
@@ -1050,7 +1050,7 @@ fn declared_bounds_are_checked_directly() {
 }
 
 /// FR-011-AC-6: malformed numerals and the numeral boundary, without a panic.
-#[trace("TC-017", "FR-011-AC-6", "FR-011-AC-8")]
+#[trace("TC-017", "FR-011-AC-6", "FR-011-AC-8", "NFR-004-M-2", "NFR-004-M-3")]
 #[test]
 fn malformed_and_oversized_numerals_are_typed_failures() {
     let query = bounded_query();
@@ -1137,7 +1137,7 @@ fn replay_verified_models_agree() {
 
 /// FR-011-AC-7 (no admitted fixture overflows): a guard in the left operand of an implication
 /// protects `x + 1`, so the correct model `x = MAX` verifies instead of overflowing.
-#[trace("TC-017", "FR-011-AC-7", "NFR-004-AC-2")]
+#[trace("TC-017", "FR-011-AC-7", "NFR-004-AC-2", "NFR-004-M-3")]
 #[test]
 fn guarded_arithmetic_at_the_extreme_replays_without_overflow() {
     let full = integer_type(i128::MIN, i128::MAX, OverflowPolicy::Reject);
@@ -1190,7 +1190,7 @@ fn an_unreadable_model_text_is_malformed_and_names_no_symbol() {
 
 /// NFR-004-AC-3: an integer model above the parsed-model ceiling is a non-conclusive adapter
 /// outcome, never a verified witness.
-#[trace("TC-017", "NFR-004-AC-3")]
+#[trace("TC-017", "NFR-004-AC-3", "NFR-004-M-5", "NFR-001-M-4", "NFR-001-M-7")]
 #[test]
 fn an_integer_model_above_the_model_ceiling_is_not_conclusive() {
     let query = bounded_query();

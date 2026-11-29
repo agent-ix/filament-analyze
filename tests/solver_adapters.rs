@@ -353,7 +353,16 @@ fn executable_identity_probe_fails_closed() {
 }
 
 /// NFR-001-AC-2/3: the closed numeric profile rejects every one-over boundary.
-#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3")]
+#[trace(
+    "TC-005",
+    "NFR-001-AC-2",
+    "NFR-001-AC-3",
+    "NFR-001-M-4",
+    "NFR-001-M-5",
+    "NFR-001-M-6",
+    "NFR-001-M-7",
+    "NFR-001-M-9"
+)]
 #[test]
 fn every_adapter_owned_limit_is_finite_and_enforced() {
     let defaults = AdapterLimits::default();
@@ -561,7 +570,7 @@ fn every_adapter_owned_limit_is_finite_and_enforced() {
 }
 
 /// NFR-001-AC-2/3: full stdin and output pipes cannot block the wall-time monitor.
-#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3")]
+#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3", "NFR-001-M-6")]
 #[test]
 fn hostile_pipe_pressure_remains_bounded() {
     let flooded = execute_mode(
@@ -690,7 +699,7 @@ fn timeout_and_cancellation_cleanup_are_measured() {
 /// conclusive `unsat` — under `Z3` only, while the identical bytes under `cvc5`
 /// were correctly `nonzero-exit`.
 ///
-#[trace("TC-005", "FR-003-AC-2", "FR-003-AC-4", "NFR-002-AC-2")]
+#[trace("TC-005", "FR-003-AC-2", "FR-003-AC-4", "NFR-002-AC-2", "NFR-002-M-2")]
 #[test]
 fn a_nonzero_exit_is_not_a_conclusion_for_either_engine() {
     let directory = TempDirectory::new("exit-one");

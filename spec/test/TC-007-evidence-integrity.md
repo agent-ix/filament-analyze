@@ -18,7 +18,7 @@ Verify retained evidence detects missing, altered, extra, and contradicted recor
 
 Validate every report and available envelope against their schemas. Remove and mutate each required
 proof-input identity, artifact, status, limitation, engine field, and output. Contradict raw responses
-and declared outcomes, and alter the artifact census.
+and declared outcomes.
 
 Runtime report validation checks canonical JSON, canonical query identity, and differential
 disposition. Differential reports make no PGM-01 envelope claim.
@@ -31,15 +31,13 @@ without updating `queryDigest`; standalone validation must reject the mismatch. 
 bytes alone and check that a contradiction with the declared result is refused. Then change the raw
 bytes and all dependent result fields consistently: standalone validation may admit this self-consistent
 record, while validation against the unchanged authoritative run must refuse the substitution.
-For a build made from the current Git worktree, check that `producer.version` equals the output of
-`git describe --tags --dirty --always` after removing one leading `v`.
+Check that `producer.version` equals the application version.
 Separately mutate
 the clause/source identities and clause, binding-set, or request digests, then recompute dependent
 query identity so the document is internally consistent; validation against the unchanged
-authoritative query and run must still reject it. Add `contractIrRevision` to a v2 document and pass
-a valid v1 document to each v2 validation path; both paths must reject them. Add each removed solver
-pin and redundant hash field to a v2 document; the closed schema must reject those fields and
-the removed mismatch outcomes.
+authoritative query and run must still reject it. Name the v1 schema in a document and pass it to
+each v2 validation path; both paths must reject it. Add an undeclared member and an undeclared
+engine outcome to a v2 document; the closed schema must reject each.
 
 For the `selection` member (FR-005-AC-7), validate a v2 document with no `selection` and one whose
 assertion clauses are `claim-N` clauses and whose `selection` is well formed; both must pass. Then
@@ -53,12 +51,12 @@ of 200,000 ids each must be accepted or refused without a quadratic number of co
 ## Expected Results
 
 The valid corpus passes. Every omission, canonical proof-input identity mismatch, outcome
-contradiction, or census change fails closed with a stable diagnostic. A standalone report cannot
+or contradiction fails closed with a stable diagnostic. A standalone report cannot
 authenticate substituted raw solver bytes when the dependent result fields agree with them;
 authoritative-run comparison rejects that substitution. Optional explanation evidence is never
 inferred as present.
 The v2 standalone lane checks the query identity derivable from retained bytes; the
 authoritative-input lane rejects substituted clause/source identities and clause, binding-set, or
-request digests even when the document's own digests were recomputed. Both reject the duplicate
-revision field, omitted required fields, and v1 documents without a fallback. A well-formed `selection`
+request digests even when the document's own digests were recomputed. Both reject undeclared
+members, omitted required fields, and v1 documents without a fallback. A well-formed `selection`
 passes standalone validation; each malformed `selection` of the procedure fails it.

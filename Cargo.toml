@@ -36,7 +36,6 @@ filament-analyze-method-contract = { path = "crates/method-contract", version = 
 
 [dev-dependencies]
 proptest = "~1.8.0"
-serde-saphyr = { version = "2", default-features = false, features = ["deserialize"] }
 
 [profile.release]
 lto = "thin"

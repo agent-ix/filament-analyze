@@ -54,7 +54,7 @@ reproducibility measurement, code review, gap analysis, and human decision const
 | CAC-001-C3 Result truthfulness | Failure is reported as proof | Closed outcome enum, conclusion-layer gate, protocol and fault injection | TC-005, TC-007 |
 | CAC-001-C4 Resource containment | Engine hangs, floods, or survives cancellation | Finite bounds and process-tree cleanup | TC-005 |
 | CAC-001-C5 Counterexample validity | A fabricated or mistranslated model misleads review | Typed decode plus independent re-evaluation | TC-006 |
-| CAC-001-C6 Evidence integrity | Missing or altered bytes escape the record | Schemas, complete artifact census, digests, contradiction probes | TC-007 |
+| CAC-001-C6 Evidence integrity | Missing or altered bytes escape the record | Schemas, canonical proof-input digests, contradiction probes | TC-007 |
 | CAC-001-C7 Authority containment | Automation makes a release/qualification claim | Open AA top claim and human-only Wave 4 decision | Inspection |
 
 ## Stop Conditions

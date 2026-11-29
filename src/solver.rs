@@ -810,7 +810,7 @@ fn run_process(
         .stderr(Stdio::piped());
     // SAFETY: the closure uses only async-signal-safe libc operations, points argv/environment at
     // immutable captured C strings, creates an isolated process group, and either replaces the child
-    // with the already-hashed open executable or returns the exact OS error to Command::spawn.
+    // with the already-opened executable or returns the exact OS error to Command::spawn.
     unsafe {
         command.pre_exec(move || {
             if libc::setpgid(0, 0) != 0 {

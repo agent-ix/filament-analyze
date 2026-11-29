@@ -172,12 +172,16 @@ with the authoritative query and run, rejecting changed evidence.
 
 ## Command line
 
-The binary has one subcommand. It validates an existing differential report and
-publishes a copy to a new path:
+`run-package` analyzes a contract package ([Differential runs](#differential-runs)),
+and `publish-report` validates an existing differential report and publishes a copy
+to a new path. `--version` prints the application version:
 
 ```
 filament-analyze publish-report --input REPORT.json --output NEW_REPORT.json
+filament-analyze --version
 ```
+
+The exit codes of `publish-report`:
 
 | Exit | Meaning |
 | --- | --- |

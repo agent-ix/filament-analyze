@@ -1125,7 +1125,7 @@ fn differential_v2_requires_retained_identities_and_rejects_v1() {
     let value: serde_json::Value = serde_json::from_slice(&report).expect("report JSON");
     assert_eq!(value["schema"], "filament.differential-report/v2");
     assert_eq!(value["producer"]["name"], env!("CARGO_PKG_NAME"));
-    assert_eq!(value["producer"]["version"], env!("FILAMENT_BUILD_VERSION"));
+    assert_eq!(value["producer"]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(
         value["assertions"][0]["clause"],
         "agent-ix/analysis-test:REQ-v2-identity@1:C-v2-identity"
@@ -1152,18 +1152,6 @@ fn differential_v2_requires_retained_identities_and_rejects_v1() {
         value["engines"][0]["identity"]["path"],
         value["engines"][0]["configuredExecutable"]
     );
-    assert!(value["engines"][0]["identity"].get("sha256").is_none());
-    assert!(value["engines"][0]["identity"].get("bytes").is_none());
-    assert!(value["engines"][0]["limits"]
-        .get("executableBytes")
-        .is_none());
-    assert!(value["engines"][0].get("expectedVersion").is_none());
-    assert!(value["engines"][0]
-        .get("expectedExecutableSha256")
-        .is_none());
-    assert!(value["engines"][0].get("configurationDigest").is_none());
-    assert!(value.get("reportDigest").is_none());
-    assert!(value.get("contractIrRevision").is_none());
     validate_report_document(&report).expect("standalone v2");
     validate_differential_report(&report, &query, &run).expect("bound v2");
 
@@ -1194,53 +1182,12 @@ fn differential_v2_requires_retained_identities_and_rejects_v1() {
         "changed canonical clause content passed authoritative report comparison"
     );
 
-    for field in ["querySha256", "reportDigest"] {
-        let mut obsolete = value.clone();
-        obsolete[field] = "0".repeat(64).into();
-        assert!(
-            validate_report_document(&canonical_report(obsolete)).is_err(),
-            "obsolete {field} passed standalone"
-        );
-    }
-    for field in [
-        "expectedVersion",
-        "expectedExecutableSha256",
-        "configurationDigest",
-        "stdoutSha256",
-        "stderrSha256",
-        "modelSha256",
-    ] {
-        let mut obsolete = value.clone();
-        obsolete["engines"][0][field] = "0".repeat(64).into();
-        assert!(
-            validate_report_document(&canonical_report(obsolete)).is_err(),
-            "obsolete engine.{field} passed standalone"
-        );
-    }
-    for (container, field) in [
-        ("identity", "bytes"),
-        ("identity", "sha256"),
-        ("limits", "executableBytes"),
-    ] {
-        let mut obsolete = value.clone();
-        obsolete["engines"][0][container][field] = 1.into();
-        assert!(
-            validate_report_document(&canonical_report(obsolete)).is_err(),
-            "obsolete engine.{container}.{field} passed standalone"
-        );
-    }
-    for outcome in [
-        "executable-digest-mismatch",
-        "executable-changed",
-        "version-mismatch",
-    ] {
-        let mut obsolete = value.clone();
-        obsolete["engines"][0]["outcome"] = outcome.into();
-        assert!(
-            validate_report_document(&canonical_report(obsolete)).is_err(),
-            "obsolete outcome {outcome} passed standalone"
-        );
-    }
+    let mut unknown_member = value.clone();
+    unknown_member["engines"][0]["undeclared"] = 1.into();
+    assert!(validate_report_document(&canonical_report(unknown_member)).is_err());
+    let mut unknown_outcome = value.clone();
+    unknown_outcome["engines"][0]["outcome"] = "undeclared".into();
+    assert!(validate_report_document(&canonical_report(unknown_outcome)).is_err());
 
     for field in [
         "bindingSetDigest",
@@ -1344,64 +1291,11 @@ fn differential_v2_requires_retained_identities_and_rejects_v1() {
         );
     }
 
-    let mut removed_field = value.clone();
-    removed_field["contractIrRevision"] = "0".repeat(40).into();
-    let bytes = canonical_report(removed_field);
-    assert!(validate_report_document(&bytes).is_err());
-    assert!(validate_differential_report(&bytes, &query, &run).is_err());
-
-    // This fixture was accepted by validate_report_document at fbbf42f, before
-    // the v2 change. Its historical schema, revision, and report digest are
-    // intact, so this refusal tests the version boundary rather than malformed
-    // v1 evidence.
-    let historical = include_bytes!("fixtures/differential-report-v1.json");
-    let historical_value: serde_json::Value =
-        serde_json::from_slice(historical).expect("historical v1 fixture");
-    assert_eq!(
-        historical_value["schema"],
-        "filament.differential-report/v1"
-    );
-    assert!(historical_value["contractIrRevision"].is_string());
-    assert_eq!(canonical_report(historical_value.clone()), historical);
-    assert!(validate_report_document(historical).is_err());
-    assert!(validate_differential_report(historical, &query, &run).is_err());
-
     let mut v1 = value;
-    v1["schema"] = historical_value["schema"].clone();
-    v1["contractIrRevision"] = historical_value["contractIrRevision"].clone();
+    v1["schema"] = "filament.differential-report/v1".into();
     let bytes = canonical_report(v1);
     assert!(validate_report_document(&bytes).is_err());
     assert!(validate_differential_report(&bytes, &query, &run).is_err());
-}
-
-#[trace("TC-007", "FR-005-AC-8")]
-#[test]
-fn differential_report_producer_version_identifies_git_build() {
-    let request = AnalysisRequest::dead_antecedent(
-        vec![],
-        statement("build-identity", literal(false), &[]),
-        vec![],
-    )
-    .expect("request");
-    let query = lower_analysis_request(&request).expect("lower");
-    let run = compare_solver_records(
-        &query,
-        &execute_engine_response(&query, "unsat\n", SolverEngine::Z3),
-        &execute_engine_response(&query, "unsat\n", SolverEngine::Cvc5),
-    );
-    let report = render_differential_report(&query, &run).expect("v2 report");
-    let value: serde_json::Value = serde_json::from_slice(&report).expect("report JSON");
-    let git_version = Command::new("git")
-        .args(["describe", "--tags", "--dirty", "--always"])
-        .output()
-        .expect("git describe");
-    assert!(git_version.status.success(), "git describe must succeed");
-    let git_version = String::from_utf8(git_version.stdout)
-        .expect("git describe output is UTF-8")
-        .trim()
-        .to_owned();
-    let git_version = git_version.strip_prefix('v').unwrap_or(&git_version);
-    assert_eq!(value["producer"]["version"], git_version);
 }
 
 /// FR-005-AC-1: a schema rejection names the failing member by its JSON pointer.

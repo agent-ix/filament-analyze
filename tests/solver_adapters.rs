@@ -365,6 +365,14 @@ fn executable_identity_probe_fails_closed() {
 )]
 #[test]
 fn every_adapter_owned_limit_is_finite_and_enforced() {
+    // The numeric ceilings of the NFR-001 measurement table.
+    assert_eq!(MAX_SOLVER_STDIN_BYTES, 16_777_216);
+    assert_eq!(MAX_SOLVER_STDOUT_BYTES, 16_777_216);
+    assert_eq!(MAX_SOLVER_STDERR_BYTES, 1_048_576);
+    assert_eq!(MAX_SOLVER_MODEL_BYTES, 8_388_608);
+    assert_eq!(MAX_SOLVER_VERSION_BYTES, 65_536);
+    assert_eq!(MAX_SOLVER_PATH_BYTES, 4_096);
+
     let defaults = AdapterLimits::default();
     assert_eq!(defaults.wall_time_ms, MAX_SOLVER_WALL_TIME_MS);
     assert_eq!(defaults.cleanup_time_ms, MAX_SOLVER_CLEANUP_TIME_MS);

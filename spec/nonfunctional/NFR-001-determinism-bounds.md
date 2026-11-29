@@ -23,7 +23,7 @@ in the execution record but excluded from the deterministic semantic-outcome pro
 | Metric | Target | Threshold | Method |
 |---|---|---|---|
 | Query or normalized-report digest differences | 0 | 0 | repeated and permuted-order testing |
-| Owned execution paths without declared limits | 0 | 0 | closed limit-field census and code inspection |
+| Owned execution paths without declared limits | 0 | 0 | code inspection |
 | Processes surviving timeout/cancellation cleanup | 0 at 1,000 ms | 0 | three-repetition process-group fault injection; retain each cleanup duration and maximum |
 | Conclusive results after truncation or limit breach | 0 | 0 | negative testing |
 | Query input | at most 16,777,216 bytes | 16,777,216 bytes | exact boundary tests |

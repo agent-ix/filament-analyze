@@ -1182,9 +1182,18 @@ fn differential_v2_requires_retained_identities_and_rejects_v1() {
         "changed canonical clause content passed authoritative report comparison"
     );
 
-    let mut unknown_member = value.clone();
-    unknown_member["engines"][0]["undeclared"] = 1.into();
-    assert!(validate_report_document(&canonical_report(unknown_member)).is_err());
+    for object in ["", "/engines/0", "/engines/0/identity", "/engines/0/limits"] {
+        let mut unknown_member = value.clone();
+        unknown_member
+            .pointer_mut(object)
+            .and_then(serde_json::Value::as_object_mut)
+            .expect("report object")
+            .insert("undeclared".to_owned(), 1.into());
+        assert!(
+            validate_report_document(&canonical_report(unknown_member)).is_err(),
+            "undeclared member admitted at {object:?}"
+        );
+    }
     let mut unknown_outcome = value.clone();
     unknown_outcome["engines"][0]["outcome"] = "undeclared".into();
     assert!(validate_report_document(&canonical_report(unknown_outcome)).is_err());

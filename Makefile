@@ -12,8 +12,6 @@ endif
 endif
 
 override CARGO := cargo
-LOCKED_BUILD ?= locked-build.sh
-QUOIN ?= quoin
 QUIRE_MODULE_ARGS ?=
 
 .PHONY: help
@@ -25,7 +23,7 @@ help:
 	@echo "  make fmt-check        - Verify formatting (CI gate)"
 	@echo "  make lint             - Clippy with -D warnings"
 	@echo "  make test             - cargo test"
-	@echo "  make real-tool-test   - Real Z3/cvc5 tests with retained SUITE-004 results"
+	@echo "  make real-tool-test   - Ignored real-solver tests (set FILAMENT_Z3 and FILAMENT_CVC5)"
 	@echo "  make spec             - Quire-validate the specification and plan (requires QUIRE_MODULE_ARGS with explicit --module paths)"
 	@echo "  make msrv             - Test the locked graph with Rust 1.100.0"
 	@echo "  make rustdoc          - Build warning-free public documentation"
@@ -55,10 +53,9 @@ lint:
 test:
 	$(CARGO) test
 
-# The wrapper owns admission for every cargo invocation started by the lane.
 .PHONY: real-tool-test
 real-tool-test:
-	LOCKED_BUILD="$(LOCKED_BUILD)" LOCKED_BUILD_DEFAULT="$(if $(filter file,$(origin LOCKED_BUILD)),1,0)" CARGO="$(CARGO)" QUOIN="$(QUOIN)" python3 scripts/real_tool_test.py
+	$(CARGO) test --locked --test analysis_semantics --test datatype_replay --test datatype_translation --test enum_lowering --test range_quantifier_lowering --test record_option_lowering -- --ignored
 
 .PHONY: spec spec-feature-risk-ratings
 spec: spec-feature-risk-ratings

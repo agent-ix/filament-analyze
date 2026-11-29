@@ -30,6 +30,6 @@ fn invalid_argv_preserves_exit_and_diagnostic_streams() {
     assert!(output.stdout.is_empty());
     assert_eq!(
         output.stderr,
-        b"filament-analyze: usage: filament-analyze publish-report --input REPORT.json --output NEW_REPORT.json\n"
+        b"filament-analyze: usage: filament-analyze publish-report --input REPORT.json --output NEW_REPORT.json\n       filament-analyze --version\n"
     );
 }

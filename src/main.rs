@@ -105,5 +105,7 @@ fn report_exit_class(bytes: &[u8], disposition: DifferentialDisposition) -> Resu
 }
 
 fn usage() -> String {
-    "usage: filament-analyze publish-report --input REPORT.json --output NEW_REPORT.json".to_owned()
+    "usage: filament-analyze publish-report --input REPORT.json --output NEW_REPORT.json\n       \
+     filament-analyze --version"
+        .to_owned()
 }

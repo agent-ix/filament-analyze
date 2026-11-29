@@ -75,7 +75,7 @@ digests.
 |---|---|---|
 | FR-001-AC-1 | All five analysis truth conditions, group cardinalities, roles, polarities, and assumption sets are explicit and independently executable. | Test (TC-001) |
 | FR-001-AC-2 | Default singleton identity and explicit binding groups neither alias same-named unequal scopes nor split accepted equal members; incompatible groups reject. | Test (TC-001, TC-009) |
-| FR-001-AC-3 | Request and statement hashes change for every material semantic input, binding, analysis-model profile, or encoding-profile identity and ignore irrelevant input ordering. | Test (TC-002, TC-009) |
+| FR-001-AC-3 | Request and statement hashes change for every material semantic input, binding, analysis-model profile, or encoding-profile identity and ignore irrelevant input ordering. | Test (TC-002) |
 | FR-001-AC-4 | Invalid or ambiguous requests fail before query generation with stable diagnostics. | Test (TC-003) |
 | FR-001-AC-5 | Changing an assumption group, requirement revision, clause digest, execution point, binding set, semantic limit, analysis-model profile, encoding profile, or query bytes changes the applicable identity and cannot reuse stale evidence. | Test (TC-002) |
 

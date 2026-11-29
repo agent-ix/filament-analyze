@@ -49,8 +49,7 @@ enumerated truth result, the expected solver answer, and the expected analyzer s
 | `dead-antecedent-refuted` | antecedent `x` | sat | refuted |
 
 Both pinned engines must return the listed solver answer for every case. The test independently checks
-the ten formula truth cells, requires agreement and the listed status, validates each report, and can
-retain the observed engine records and report bytes as `filament-analyze.tc006-corpus-run/v1` JSON.
+the ten formula truth cells, requires agreement and the listed status, and validates each report.
 The pinned executable digests are checked before any case runs.
 
 The non-conclusive corpus fixtures are also executable: unsupported lowering is checked by

@@ -653,7 +653,7 @@ fn model_decode_mapping_and_replay_are_fail_closed() {
 }
 
 /// FR-004-AC-4/5: unknown, cancellation, and tool failures never become success.
-#[trace("TC-005", "TC-006", "TC-007", "FR-004-AC-4", "FR-004-AC-5")]
+#[trace("TC-005", "TC-007", "FR-004-AC-4", "FR-004-AC-5")]
 #[test]
 fn nonconclusive_adapter_states_remain_nonconclusive() {
     let request =
@@ -788,15 +788,10 @@ fn official_z3_cvc5_differential_corpus_agrees() {
     assert_eq!(z3_version, "Z3 version 5.1.0 - 64 bit");
     assert!(cvc5_version.starts_with("cvc5 1.3.4 [git f3b21c4 on branch HEAD]"));
 
-    let z3 = SolverConfig::new(SolverEngine::Z3, z3_path.clone(), AdapterLimits::default())
+    let z3 = SolverConfig::new(SolverEngine::Z3, z3_path, AdapterLimits::default())
         .expect("Z3 configuration");
-    let cvc5 = SolverConfig::new(
-        SolverEngine::Cvc5,
-        cvc5_path.clone(),
-        AdapterLimits::default(),
-    )
-    .expect("cvc5 configuration");
-    let mut results = Vec::new();
+    let cvc5 = SolverConfig::new(SolverEngine::Cvc5, cvc5_path, AdapterLimits::default())
+        .expect("cvc5 configuration");
     let cases = tc006_real_engine_cases();
     assert_eq!(cases.len(), 10);
     for case in cases {
@@ -841,58 +836,6 @@ fn official_z3_cvc5_differential_corpus_agrees() {
         assert_eq!(run.agreed_status(), Some(case.expected), "{}", case.case_id);
         let report = render_differential_report(&query, &run).expect("render real report");
         validate_differential_report(&report, &query, &run).expect("real report");
-        let report_value: serde_json::Value = serde_json::from_slice(&report).expect("report JSON");
-        results.push(serde_json::json!({
-            "caseId": case.case_id,
-            "analysisKind": case.kind.as_str(),
-            "queryDigest": query.query_digest().to_string(),
-            "expected": {
-                "solverOutcome": expected_solver,
-                "analysisStatus": case.expected.as_str(),
-                "differentialDisposition": "agreement",
-            },
-            "observed": {
-                "z3Outcome": run.z3().solver().outcome().as_str(),
-                "cvc5Outcome": run.cvc5().solver().outcome().as_str(),
-                "z3Status": run.z3().status().as_str(),
-                "cvc5Status": run.cvc5().status().as_str(),
-                "disposition": run.disposition().as_str(),
-                "reportSha256": format!("{:x}", Sha256::digest(&report)),
-            },
-            "report": report_value,
-        }));
-    }
-
-    if let Some(output_path) = std::env::var_os("FILAMENT_TC006_RESULTS_OUT") {
-        let output_path = PathBuf::from(output_path);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent).expect("create retained results directory");
-        }
-        let source_revision = std::env::var("FILAMENT_TC006_SOURCE_REVISION")
-            .expect("FILAMENT_TC006_SOURCE_REVISION is required when retaining results");
-        let observed_at_unix_seconds = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("system clock after epoch")
-            .as_secs();
-        let document = serde_json::json!({
-            "schema": "filament-analyze.tc006-corpus-run/v1",
-            "sourceRevision": source_revision,
-            "observedAtUnixSeconds": observed_at_unix_seconds,
-            "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
-            "analyzer": { "name": env!("CARGO_PKG_NAME"), "version": env!("CARGO_PKG_VERSION") },
-            "engines": {
-                "z3": { "version": z3_version, "sha256": z3_sha256 },
-                "cvc5": { "version": cvc5_version, "sha256": cvc5_sha256 },
-            },
-            "caseCount": results.len(),
-            "outcome": "passed",
-            "cases": results,
-        });
-        fs::write(
-            &output_path,
-            serde_json::to_vec_pretty(&document).expect("serialize results"),
-        )
-        .expect("retain TC-006 results");
     }
 }
 

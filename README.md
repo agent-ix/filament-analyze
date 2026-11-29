@@ -210,6 +210,13 @@ contract model, and its method-outcome crate is shared with filament-verificatio
   <img alt="The Filament repositories. The main chain runs from the standard, filament-specification, to the compiler, filament-spec-language, then filament-contract-ir, filament-contract-codegen and filament-contract-runtime. filament-spec-language also feeds filament-protocol, and filament-contract-ir feeds filament-analyze. filament-observation feeds filament-protocol and filament-mltl. Above the chain, filament-driver runs it, filament-integration tests it and filament-verification plans verification. Below it, shared libraries used throughout: filament-eval, filament-exact, filament-semantic-value, filament-walk, quire-canonical and filament-verification-contracts." src="docs/images/ecosystem-light.svg">
 </picture>
 
+## Dependency versions
+
+Before the alpha cut, pin each Agent IX Git dependency to a full commit revision
+from `main`. Package-manager pins are also allowed where published. At the cut,
+per-crate release tags become the supported form. Existing tags remain and may
+lag `main`; check the latest tag before choosing one.
+
 ## Building and testing
 
 Everything runs through `make`; see `make help` for the full list.

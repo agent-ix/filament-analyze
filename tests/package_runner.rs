@@ -1987,6 +1987,70 @@ fn null_stdin_and_an_empty_environment_give_the_same_report_as_open_stdin() {
     );
 }
 
+/// TC-015 and NFR-003-M-2: none of stdin, environment or network is an input. One run has open
+/// stdin holding unread data, the full environment and this host's network; the other has null
+/// stdin, an empty environment and a new network namespace that holds only a loopback interface.
+/// Skips with a stated reason where the host cannot make an unprivileged network namespace.
+#[trace("NFR-003-M-2")]
+#[test]
+fn a_run_without_stdin_environment_or_network_gives_the_same_report() {
+    let Some(unshare) = find_executable("unshare") else {
+        eprintln!("skipped: no unshare executable on PATH");
+        return;
+    };
+    let probe = Command::new(&unshare)
+        .args(["-rn", "cat", "/proc/net/dev"])
+        .output()
+        .expect("unshare");
+    if !probe.status.success() {
+        eprintln!("skipped: no unprivileged network namespace on this host");
+        return;
+    }
+    // Two header lines, then one line per interface.
+    let interfaces = String::from_utf8_lossy(&probe.stdout)
+        .lines()
+        .skip(2)
+        .filter_map(|line| line.split_once(':'))
+        .map(|(name, _)| name.trim().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(interfaces, ["lo"]);
+
+    let built = consistent();
+    let fixture = Fixture::new(&built.bytes);
+    fixture.both(&built.model, &built.model);
+
+    let mut command = fixture.command(&fixture.arguments());
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn");
+    let mut open_stdin = child.stdin.take().expect("stdin");
+    open_stdin
+        .write_all(b"unread data that must not matter\n")
+        .expect("write stdin");
+    let open_code = child.wait().expect("wait").code();
+    drop(open_stdin);
+    let open_report = fs::read(fixture.output()).expect("report");
+    fs::remove_file(fixture.output()).expect("remove");
+
+    let mut command = Command::new(&unshare);
+    command
+        .args(["-rn", "--", BINARY])
+        .args(fixture.arguments())
+        .stdin(Stdio::null())
+        .env_clear();
+    let isolated = finish(command);
+
+    assert_eq!(open_code, Some(0));
+    assert_eq!(isolated.code, open_code, "{}", isolated.stderr);
+    assert_eq!(
+        normalised(&open_report),
+        normalised(&fs::read(fixture.output()).expect("report"))
+    );
+}
+
 /// TC-015 case 20: every refusal of case 19 exits `2` naming `semantic_graph.nodes[N]`, with no
 /// request and no report, when the binary is spawned over the built package.
 #[trace("FR-009-AC-23")]

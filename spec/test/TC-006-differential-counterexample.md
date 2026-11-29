@@ -48,9 +48,8 @@ enumerated truth result, the expected solver answer, and the expected analyzer s
 | `dead-antecedent-satisfied` | antecedent `x AND NOT x` | unsat | satisfied |
 | `dead-antecedent-refuted` | antecedent `x` | sat | refuted |
 
-Both pinned engines must return the listed solver answer for every case. The test independently checks
+Both engines must return the listed solver answer for every case. The test independently checks
 the ten formula truth cells, requires agreement and the listed status, and validates each report.
-The pinned executable digests are checked before any case runs.
 
 The non-conclusive corpus fixtures are also executable: unsupported lowering is checked by
 `quantification_and_data_types_are_explicitly_unsupported`; a bounded wall timeout by

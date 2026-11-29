@@ -353,9 +353,26 @@ fn executable_identity_probe_fails_closed() {
 }
 
 /// NFR-001-AC-2/3: the closed numeric profile rejects every one-over boundary.
-#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3")]
+#[trace(
+    "TC-005",
+    "NFR-001-AC-2",
+    "NFR-001-AC-3",
+    "NFR-001-M-4",
+    "NFR-001-M-5",
+    "NFR-001-M-6",
+    "NFR-001-M-7",
+    "NFR-001-M-9"
+)]
 #[test]
 fn every_adapter_owned_limit_is_finite_and_enforced() {
+    // The numeric ceilings of the NFR-001 measurement table.
+    assert_eq!(MAX_SOLVER_STDIN_BYTES, 16_777_216);
+    assert_eq!(MAX_SOLVER_STDOUT_BYTES, 16_777_216);
+    assert_eq!(MAX_SOLVER_STDERR_BYTES, 1_048_576);
+    assert_eq!(MAX_SOLVER_MODEL_BYTES, 8_388_608);
+    assert_eq!(MAX_SOLVER_VERSION_BYTES, 65_536);
+    assert_eq!(MAX_SOLVER_PATH_BYTES, 4_096);
+
     let defaults = AdapterLimits::default();
     assert_eq!(defaults.wall_time_ms, MAX_SOLVER_WALL_TIME_MS);
     assert_eq!(defaults.cleanup_time_ms, MAX_SOLVER_CLEANUP_TIME_MS);
@@ -561,7 +578,7 @@ fn every_adapter_owned_limit_is_finite_and_enforced() {
 }
 
 /// NFR-001-AC-2/3: full stdin and output pipes cannot block the wall-time monitor.
-#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3")]
+#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3", "NFR-001-M-6", "NFR-003-M-1")]
 #[test]
 fn hostile_pipe_pressure_remains_bounded() {
     let flooded = execute_mode(
@@ -690,7 +707,7 @@ fn timeout_and_cancellation_cleanup_are_measured() {
 /// conclusive `unsat` — under `Z3` only, while the identical bytes under `cvc5`
 /// were correctly `nonzero-exit`.
 ///
-#[trace("TC-005", "FR-003-AC-2", "FR-003-AC-4", "NFR-002-AC-2")]
+#[trace("TC-005", "FR-003-AC-2", "FR-003-AC-4", "NFR-002-AC-2", "NFR-002-M-2")]
 #[test]
 fn a_nonzero_exit_is_not_a_conclusion_for_either_engine() {
     let directory = TempDirectory::new("exit-one");

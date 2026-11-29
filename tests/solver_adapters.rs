@@ -726,6 +726,13 @@ fn the_default_time_ceilings_hold_on_a_monotonic_clock() {
     // 500 ms beyond that covers the version probe and scheduling.
     assert!(total >= Duration::from_millis(5_000), "{total:?}");
     assert!(total <= Duration::from_millis(6_500), "{total:?}");
+    // `elapsed_ms` covers execution and cleanup, so the difference is the time the solver
+    // was allowed to run: the wall limit plus at most 200 ms of monitor latency.
+    let execution = record.elapsed_ms() - record.cleanup_ms();
+    assert!(
+        (5_000..=5_200).contains(&execution),
+        "execution {execution} ms"
+    );
     // SIGKILL follows the 100 ms grace period, not the 1,000 ms total: the upper bound
     // leaves room for reaping on a loaded host.
     let cleanup = record.cleanup_ms();

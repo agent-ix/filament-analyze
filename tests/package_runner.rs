@@ -1741,15 +1741,7 @@ fn help_lists_the_arguments_and_exit_classes() {
 
 /// The claims NFR-002 forbids: solver qualification, semantic accreditation, source-release
 /// approval, certification and assurance sufficiency.
-const FORBIDDEN_CLAIMS: [&str; 7] = [
-    "qualified",
-    "qualification",
-    "accredit",
-    "certif",
-    "release approv",
-    "release-approv",
-    "sufficien",
-];
+const FORBIDDEN_CLAIMS: [&str; 5] = ["qualif", "accredit", "certif", "approv", "sufficien"];
 
 fn forbidden_claims(output: &str) -> Vec<&'static str> {
     let output = output.to_lowercase();
@@ -1759,13 +1751,20 @@ fn forbidden_claims(output: &str) -> Vec<&'static str> {
         .collect()
 }
 
+fn assert_no_claims(run: &Run, code: i32) {
+    assert_eq!(run.code, Some(code), "{}", run.stderr);
+    for output in [&run.stdout, &run.stderr] {
+        assert_eq!(forbidden_claims(output), [""; 0], "{output}");
+    }
+}
+
 #[trace("NFR-002-M-3")]
 #[test]
 fn no_run_package_output_makes_an_authority_claim() {
     assert_eq!(
-        forbidden_claims("Solver QUALIFIED and certified"),
-        ["qualified", "certif"],
-        "the scan finds a planted claim"
+        forbidden_claims("It qualifies, is approved and certified"),
+        ["qualif", "certif", "approv"],
+        "the scan finds planted claims"
     );
 
     let help = finish({
@@ -1773,25 +1772,57 @@ fn no_run_package_output_makes_an_authority_claim() {
         command.args(["run-package", "--help"]).stdin(Stdio::null());
         command
     });
-    assert_eq!(forbidden_claims(&help.stdout), [""; 0], "{}", help.stdout);
+    assert_no_claims(&help, 0);
+    assert!(!help.stdout.is_empty());
 
-    // One report for each differential result: satisfied, refuted and non-conclusive.
+    // One report for each differential result: satisfied, refuted, non-conclusive and
+    // disagreement. Each is then republished with `publish-report`.
     let satisfiable = consistent();
     let unsatisfiable = contradictory();
-    for (built, answer, code) in [
-        (&satisfiable, satisfiable.model.as_str(), 0),
-        (&unsatisfiable, "unsat\n", 1),
-        (&satisfiable, "unknown\n", 3),
+    let model = satisfiable.model.as_str();
+    for (built, z3, cvc5, code) in [
+        (&satisfiable, model, model, 0),
+        (&unsatisfiable, "unsat\n", "unsat\n", 1),
+        (&satisfiable, "unknown\n", "unknown\n", 3),
+        (&satisfiable, model, "unsat\n", 3),
     ] {
         let fixture = Fixture::new(&built.bytes);
-        fixture.both(answer, answer);
+        fixture.both(z3, cvc5);
         let run = fixture.run();
-        assert_eq!(run.code, Some(code), "{}", run.stderr);
+        assert_no_claims(&run, code);
         let report = fixture.report().to_string();
-        for output in [&report, &run.stdout, &run.stderr] {
-            assert_eq!(forbidden_claims(output), [""; 0], "{output}");
-        }
+        assert_eq!(forbidden_claims(&report), [""; 0], "{report}");
+
+        let arguments: Vec<OsString> = vec![
+            "publish-report".into(),
+            "--input".into(),
+            fixture.output().into(),
+            "--output".into(),
+            fixture.path("out/published.json").into(),
+        ];
+        let published = fixture.run_with(&arguments);
+        assert_no_claims(&published, code);
+        assert!(
+            published.stderr.contains("published"),
+            "{}",
+            published.stderr
+        );
+        // The destination now exists, so a second publication fails.
+        assert_no_claims(&fixture.run_with(&arguments), 4);
+        assert_no_claims(&fixture.run_with(&arguments[..3]), 2);
     }
+
+    // Failure diagnostics of `run-package`: usage, a refused package, an existing
+    // destination and a producer that cannot start.
+    let fixture = Fixture::new(&satisfiable.bytes);
+    fixture.both(model, model);
+    assert_no_claims(&fixture.run_with(&fixture.without("--package")), 2);
+    assert_no_claims(&Fixture::new(b"{}").run(), 2);
+    fs::write(fixture.output(), b"keep").expect("existing");
+    assert_no_claims(&fixture.run(), 4);
+    fs::remove_file(fixture.output()).expect("remove");
+    fs::remove_file(fixture.producer()).expect("remove");
+    assert_no_claims(&fixture.run(), 4);
 }
 
 #[trace("FR-009-AC-18")]

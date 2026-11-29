@@ -12,9 +12,9 @@ The command expands each `forall` or `exists` domain before it sends the query t
 
 ## Before you start
 
-Start with a contract package from the upstream producer. You need Z3, cvc5 and Engineering Assurance 0.11.1, whose `engineering-assurance` executable provides the `producer-execute` command that runs the solvers.
+Start with a contract package from the upstream producer. You need Z3, cvc5 and Engineering Assurance, whose `engineering-assurance` executable provides the `producer-execute` command that runs the solvers.
 
-No release carries a `filament-analyze` binary, and tag v0.1.0 does not include finite collection quantifiers. Build `filament-analyze` from a checkout of `main`.
+`filament-analyze` has no released binary, so build it from a source checkout.
 
 ## Steps
 

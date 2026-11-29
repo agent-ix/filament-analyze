@@ -18,7 +18,7 @@ as their own states.
   <img alt="Filament Analyze turns Contract IR clauses into an analysis request, lowers it to an SMT-LIB query over Booleans and linear integers, runs a configured solver (Z3 or cvc5) and classifies the reply. The answer is satisfied, refuted with a verified witness model, unknown, timeout, unsupported or tool-error." src="docs/images/hero-light.svg">
 </picture>
 
-> **Status: public prerelease.** The crate is at 0.1.0, its API is not stable
+> **Status: public prerelease.** The crate is at 0.2.0, its API is not stable
 > and it is not published to any registry. Solver execution is Linux-only; on
 > other platforms the library builds and reports `unsupported`. Expect breaking
 > changes.

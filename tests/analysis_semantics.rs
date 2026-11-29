@@ -359,26 +359,17 @@ fn dedicated_requests_are_role_exact_deterministic_and_fail_closed() {
 }
 
 struct TruthCase {
+    case_id: &'static str,
     kind: AnalysisKind,
     request: AnalysisRequest,
     independently_sat: bool,
     expected: AnalysisStatus,
 }
 
-/// FR-001-AC-1 and FR-004-AC-1/5: all ten classifications match independent finite evaluation.
-#[trace(
-    "TC-001",
-    "TC-005",
-    "TC-016",
-    "FR-001-AC-1",
-    "FR-004-AC-1",
-    "FR-004-AC-5",
-    "FR-010-AC-9"
-)]
-#[test]
-fn all_ten_truth_table_cells_match_independent_finite_models() {
+fn tc006_real_engine_cases() -> Vec<TruthCase> {
     let cases = vec![
         TruthCase {
+            case_id: "consistency-sat",
             kind: AnalysisKind::Consistency,
             request: AnalysisRequest::consistency(
                 vec![],
@@ -390,6 +381,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Satisfied,
         },
         TruthCase {
+            case_id: "consistency-unsat",
             kind: AnalysisKind::Consistency,
             request: AnalysisRequest::consistency(
                 vec![],
@@ -405,6 +397,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Refuted,
         },
         TruthCase {
+            case_id: "contradiction-satisfied",
             kind: AnalysisKind::Contradiction,
             request: AnalysisRequest::contradiction(
                 vec![],
@@ -417,6 +410,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Satisfied,
         },
         TruthCase {
+            case_id: "contradiction-refuted",
             kind: AnalysisKind::Contradiction,
             request: AnalysisRequest::contradiction(
                 vec![],
@@ -429,6 +423,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Refuted,
         },
         TruthCase {
+            case_id: "implication-satisfied",
             kind: AnalysisKind::Implication,
             request: AnalysisRequest::implication(
                 vec![],
@@ -441,6 +436,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Satisfied,
         },
         TruthCase {
+            case_id: "implication-refuted",
             kind: AnalysisKind::Implication,
             request: AnalysisRequest::implication(
                 vec![],
@@ -453,6 +449,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Refuted,
         },
         TruthCase {
+            case_id: "redundancy-satisfied",
             kind: AnalysisKind::Redundancy,
             request: AnalysisRequest::redundancy(
                 vec![],
@@ -465,6 +462,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Satisfied,
         },
         TruthCase {
+            case_id: "redundancy-refuted",
             kind: AnalysisKind::Redundancy,
             request: AnalysisRequest::redundancy(
                 vec![],
@@ -477,6 +475,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Refuted,
         },
         TruthCase {
+            case_id: "dead-antecedent-satisfied",
             kind: AnalysisKind::DeadAntecedent,
             request: AnalysisRequest::dead_antecedent(
                 vec![],
@@ -488,6 +487,7 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Satisfied,
         },
         TruthCase {
+            case_id: "dead-antecedent-refuted",
             kind: AnalysisKind::DeadAntecedent,
             request: AnalysisRequest::dead_antecedent(
                 vec![],
@@ -499,6 +499,23 @@ fn all_ten_truth_table_cells_match_independent_finite_models() {
             expected: AnalysisStatus::Refuted,
         },
     ];
+    cases
+}
+
+/// FR-001-AC-1 and FR-004-AC-1/5: all ten classifications match independent finite evaluation.
+#[trace(
+    "TC-001",
+    "TC-005",
+    "TC-016",
+    "TC-006",
+    "FR-001-AC-1",
+    "FR-004-AC-1",
+    "FR-004-AC-5",
+    "FR-010-AC-9"
+)]
+#[test]
+fn all_ten_truth_table_cells_match_independent_finite_models() {
+    let cases = tc006_real_engine_cases();
 
     assert_eq!(cases.len(), 10);
     for case in cases {
@@ -748,7 +765,7 @@ fn differential_disposition_requires_two_verified_conclusive_results() {
     .is_err());
 }
 
-/// FR-005-AC-3: official engines agree on independently selected sat and unsat cases.
+/// FR-005-AC-3: official engines agree across the retained TC-006 corpus.
 #[trace("TC-006", "FR-005-AC-3", "MP-001-M-06")]
 #[test]
 #[ignore = "requires official Z3 and cvc5 executables at FILAMENT_Z3 and FILAMENT_CVC5"]
@@ -756,39 +773,53 @@ fn official_z3_cvc5_differential_corpus_agrees() {
     let z3_path = PathBuf::from(std::env::var_os("FILAMENT_Z3").expect("FILAMENT_Z3 is required"));
     let cvc5_path =
         PathBuf::from(std::env::var_os("FILAMENT_CVC5").expect("FILAMENT_CVC5 is required"));
+
     let z3 = SolverConfig::new(SolverEngine::Z3, z3_path, AdapterLimits::default())
         .expect("Z3 configuration");
     let cvc5 = SolverConfig::new(SolverEngine::Cvc5, cvc5_path, AdapterLimits::default())
         .expect("cvc5 configuration");
-    let corpus = [
-        AnalysisRequest::consistency(
-            vec![],
-            vec![statement("real-sat", value("x"), &["x"])],
-            vec![],
-        )
-        .expect("sat request"),
-        AnalysisRequest::consistency(
-            vec![],
-            vec![statement(
-                "real-unsat",
-                and(value("x"), not(value("x"))),
-                &["x"],
-            )],
-            vec![],
-        )
-        .expect("unsat request"),
-    ];
-    let expected = [AnalysisStatus::Satisfied, AnalysisStatus::Refuted];
-    for (request, expected_status) in corpus.iter().zip(expected) {
-        let query = lower_analysis_request(request).expect("real query");
+    let cases = tc006_real_engine_cases();
+    assert_eq!(cases.len(), 10);
+    for case in cases {
+        let query = lower_analysis_request(&case.request).expect("real query");
         let run = execute_differential(&query, &z3, &cvc5, &CancellationToken::default())
             .expect("real differential run");
+        let expected_solver = if case.independently_sat {
+            "sat"
+        } else {
+            "unsat"
+        };
+        assert_eq!(
+            run.z3().solver().outcome().as_str(),
+            expected_solver,
+            "{} Z3",
+            case.case_id
+        );
+        assert_eq!(
+            run.cvc5().solver().outcome().as_str(),
+            expected_solver,
+            "{} cvc5",
+            case.case_id
+        );
+        assert_eq!(
+            run.z3().status(),
+            case.expected,
+            "{} Z3 analysis",
+            case.case_id
+        );
+        assert_eq!(
+            run.cvc5().status(),
+            case.expected,
+            "{} cvc5 analysis",
+            case.case_id
+        );
         assert_eq!(
             run.disposition(),
             DifferentialDisposition::Agreement,
-            "real differential failure: {run:#?}"
+            "{}: {run:#?}",
+            case.case_id
         );
-        assert_eq!(run.agreed_status(), Some(expected_status));
+        assert_eq!(run.agreed_status(), Some(case.expected), "{}", case.case_id);
         let report = render_differential_report(&query, &run).expect("render real report");
         validate_differential_report(&report, &query, &run).expect("real report");
     }

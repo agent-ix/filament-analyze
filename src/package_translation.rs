@@ -834,12 +834,7 @@ impl<'a> Walker<'a> {
         }
     }
 
-    fn quantifier_refusal(
-        &self,
-        node: usize,
-        reason: &str,
-        detail: &str,
-    ) -> TranslationError {
+    fn quantifier_refusal(&self, node: usize, reason: &str, detail: &str) -> TranslationError {
         let Some(region) = self.spans.region(node) else {
             return TranslationError::at_node(
                 TranslationErrorKind::SourceRegion,
@@ -1391,7 +1386,9 @@ impl<'a> Walker<'a> {
             )
         ) {
             if element_type_kind
-                == Some(CheckedNodeKind::BoundedDomain(BoundedDomainForm::TextBounds))
+                == Some(CheckedNodeKind::BoundedDomain(
+                    BoundedDomainForm::TextBounds,
+                ))
             {
                 return Err(self.quantifier_refusal(
                     node,

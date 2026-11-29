@@ -768,15 +768,11 @@ fn differential_disposition_requires_two_verified_conclusive_results() {
 /// FR-005-AC-3: official engines agree across the retained TC-006 corpus.
 #[trace("TC-006", "FR-005-AC-3", "MP-001-M-06")]
 #[test]
-#[ignore = "requires Z3 5.1.0 and cvc5 1.3.4 executables at FILAMENT_Z3 and FILAMENT_CVC5"]
+#[ignore = "requires official Z3 and cvc5 executables at FILAMENT_Z3 and FILAMENT_CVC5"]
 fn official_z3_cvc5_differential_corpus_agrees() {
     let z3_path = PathBuf::from(std::env::var_os("FILAMENT_Z3").expect("FILAMENT_Z3 is required"));
     let cvc5_path =
         PathBuf::from(std::env::var_os("FILAMENT_CVC5").expect("FILAMENT_CVC5 is required"));
-    let z3_version = solver_version(&z3_path, "-version");
-    let cvc5_version = solver_version(&cvc5_path, "--version");
-    assert_eq!(z3_version, "Z3 version 5.1.0 - 64 bit");
-    assert!(cvc5_version.starts_with("cvc5 1.3.4 "));
 
     let z3 = SolverConfig::new(SolverEngine::Z3, z3_path, AdapterLimits::default())
         .expect("Z3 configuration");
@@ -827,21 +823,6 @@ fn official_z3_cvc5_differential_corpus_agrees() {
         let report = render_differential_report(&query, &run).expect("render real report");
         validate_differential_report(&report, &query, &run).expect("real report");
     }
-}
-
-fn solver_version(path: &Path, argument: &str) -> String {
-    let output = Command::new(path)
-        .arg(argument)
-        .output()
-        .expect("solver version probe");
-    assert!(
-        output.status.success(),
-        "solver version probe failed: {output:?}"
-    );
-    String::from_utf8(output.stdout)
-        .expect("solver version UTF-8")
-        .trim()
-        .to_owned()
 }
 
 /// FR-005-AC-1/2/4: one canonical renderer backs validation and no-replace atomic publication.

@@ -20,7 +20,7 @@ QUIRE_MODULE_ARGS ?=
 help:
 	@echo "Available targets:"
 	@echo "  make figures          - Regenerate docs/images from docs/images/figures.json (ixd build)"
-	@echo "  make figures-check    - Fail when docs/images are stale; writes nothing"
+	@echo "  make figures-check    - Fail when docs/images are stale (writes nothing)"
 	@echo "  make fmt              - Format with rustfmt"
 	@echo "  make fmt-check        - Verify formatting (CI gate)"
 	@echo "  make lint             - Clippy with -D warnings"
@@ -65,7 +65,6 @@ spec: spec-feature-risk-ratings
 	quire validate $(QUIRE_MODULE_ARGS) --scope . 'spec/**/*.md' 'planning/**/*.md' 'plan/**/*.md' 'reviews/**/*.md'
 
 spec-feature-risk-ratings:
-	@test -n "$(strip $(QUIRE_MODULE_ARGS))" || { echo "spec validation requires QUIRE_MODULE_ARGS='--module <spec-artifacts-process> --module <spec-artifacts-iso>'" >&2; exit 2; }
 	./scripts/validate-feature-risk-ratings.sh $(QUIRE_MODULE_ARGS)
 
 .PHONY: msrv

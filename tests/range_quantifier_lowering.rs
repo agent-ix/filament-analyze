@@ -1273,14 +1273,7 @@ fn bounded_quantifier_models_replay_from_declared_bounds() {
 
 /// FR-033-AC-3 and NFR-031-AC-1: the public classifier preserves solver status while abstaining
 /// when typed replay would exceed its per-request instance limit.
-#[trace(
-    "TC-030",
-    "FR-033-AC-3",
-    "NFR-031-AC-1",
-    "NFR-031-M-1",
-    "NFR-031-M-2",
-    "NFR-004-M-2"
-)]
+#[trace("TC-030", "FR-033-AC-3", "NFR-031-AC-1", "NFR-031-M-2", "NFR-004-M-2")]
 #[test]
 fn classify_analysis_exposes_over_limit_replay_as_incomplete() {
     let formula = literal_range(

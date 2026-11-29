@@ -2055,7 +2055,7 @@ fn write_solver(path: &Path, version: &str, query_body: &str) {
 
 /// NFR-003-AC-1: a stalled and a flooding solver run through the real `producer-execute` give a
 /// published report with typed non-conclusive outcomes and exit 3.
-#[trace("NFR-003-AC-1", "NFR-003-M-1")]
+#[trace("NFR-003-AC-1")]
 #[test]
 fn a_stalled_and_a_flooding_solver_are_non_conclusive_through_the_real_executor() {
     let Some(executable) = real_producer_execute() else {

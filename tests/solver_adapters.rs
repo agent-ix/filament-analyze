@@ -578,7 +578,7 @@ fn every_adapter_owned_limit_is_finite_and_enforced() {
 }
 
 /// NFR-001-AC-2/3: full stdin and output pipes cannot block the wall-time monitor.
-#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3", "NFR-001-M-6")]
+#[trace("TC-005", "NFR-001-AC-2", "NFR-001-AC-3", "NFR-001-M-6", "NFR-003-M-1")]
 #[test]
 fn hostile_pipe_pressure_remains_bounded() {
     let flooded = execute_mode(

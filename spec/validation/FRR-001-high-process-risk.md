@@ -1,6 +1,6 @@
 ---
 id: FRR-001
-title: Proposed high process-risk supplier ratings for filament-analyze
+title: High process-risk supplier ratings for filament-analyze
 type: FeatureRiskRating
 scope: supplier
 rating: high_process_risk
@@ -24,21 +24,21 @@ relationships:
   - target: ix://agent-ix/filament-analyze/FR-033
     type: rates_feature
 ---
-# Proposed high process-risk supplier ratings for filament-analyze
+# High process-risk supplier ratings for filament-analyze
 
 ## Rationale
 
-These are proposed supplier-side ratings for IU-001. They are unsigned and
-unaccepted pending a human decision through the signed-commit workflow.
+These are supplier-side ratings for IU-001. They were accepted by a human
+decision through the signed-commit workflow.
 
 A failure in these features could make an analysis, witness, solver agreement,
 source mapping, package run, or reachability result appear conclusive or
 accurate when the supplied evidence does not support it. They can therefore
 change or misrepresent records relied on when reviewing requirement contracts.
-The proposed rating is a human decision for this intended use, not a computed
+The rating is a human decision for this intended use, not a computed
 score or product-safety classification.
 
-These reasons describe the false assurance each feature could emit under IU-001; the rating is a human proposal, not a computed score.
+These reasons describe the false assurance each feature could emit under IU-001; the rating is a human decision, not a computed score.
 
 ## Feature-specific reasons for retained high ratings
 

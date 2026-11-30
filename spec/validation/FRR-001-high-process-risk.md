@@ -4,7 +4,8 @@ title: Proposed high process-risk supplier ratings for filament-analyze
 type: FeatureRiskRating
 scope: supplier
 rating: high_process_risk
-status: proposed
+status: accepted
+rated_by: Peter Krenesky
 relationships:
   - target: ix://agent-ix/filament-analyze/IU-001
     type: uses_intended_use

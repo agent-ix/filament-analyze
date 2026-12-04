@@ -6,7 +6,7 @@ status: done
 track: B
 priority: P0
 relationships:
-  - target: ix://agent-ix/quire-analyze/FR-002
+  - target: ix://agent-ix/filament-analyze/FR-002
     type: references
 ---
 # Task-004: Deterministic SMT-LIB2 lowering

@@ -6,7 +6,7 @@ status: done
 track: A
 priority: P0
 relationships:
-  - target: ix://agent-ix/quire-analyze/MP-001
+  - target: ix://agent-ix/filament-analyze/MP-001
     type: references
 ---
 # Task-002: Foundation verification and evidence

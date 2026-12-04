@@ -4,9 +4,9 @@ title: "Contract analysis v0.1 implementation and release preparation"
 type: Plan
 status: active
 relationships:
-  - target: ix://agent-ix/quire-analyze/StR-001
+  - target: ix://agent-ix/filament-analyze/StR-001
     type: references
-  - target: ix://agent-ix/quire-analyze/AP-001
+  - target: ix://agent-ix/filament-analyze/AP-001
     type: references
 ---
 # PLAN-001: Contract analysis v0.1 implementation and release preparation

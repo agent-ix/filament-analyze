@@ -6,7 +6,7 @@ status: done
 track: B
 priority: P0
 relationships:
-  - target: ix://agent-ix/quire-analyze/FR-004
+  - target: ix://agent-ix/filament-analyze/FR-004
     type: references
 ---
 # Task-006: Analysis conclusions and counterexamples

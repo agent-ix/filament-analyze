@@ -6,7 +6,7 @@ status: done
 track: B
 priority: P0
 relationships:
-  - target: ix://agent-ix/quire-analyze/FR-001
+  - target: ix://agent-ix/filament-analyze/FR-001
     type: references
 ---
 # Task-003: Analysis algebra, identity, and ADR-0010

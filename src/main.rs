@@ -8,6 +8,7 @@ use ix_cli_kit::{
     exit::caller_exit_code,
     streams::{write_primary_stdout, Diagnostics, Record},
 };
+use ix_trace_rs::implements;
 use serde_json::Value;
 
 fn main() -> ExitCode {
@@ -36,11 +37,7 @@ fn run() -> Result<u8, (u8, String)> {
     let mut arguments = env::args_os();
     let _program = arguments.next();
     match arguments.next().as_deref().and_then(|name| name.to_str()) {
-        Some("--version" | "-V") => {
-            write_primary_stdout(format!("{}\n", env!("FILAMENT_BUILD_VERSION")).as_bytes())
-                .map_err(|error| (4, error.to_string()))?;
-            return Ok(0);
-        }
+        Some("--version" | "-V") => return print_version(arguments),
         Some("publish-report") => {}
         Some("run-package") => return run_package_command(arguments),
         _ => {
@@ -71,6 +68,16 @@ fn run() -> Result<u8, (u8, String)> {
     publish_report_new(&output, &bytes).map_err(|error| (4, error.to_string()))?;
     eprintln!("filament-analyze: published {}", output.display());
     Ok(exit_class)
+}
+
+#[implements("FR-005-AC-9")]
+fn print_version(mut remaining: impl Iterator<Item = OsString>) -> Result<u8, (u8, String)> {
+    if remaining.next().is_some() {
+        return Err((2, usage()));
+    }
+    write_primary_stdout(format!("{}\n", env!("FILAMENT_BUILD_VERSION")).as_bytes())
+        .map_err(|error| (4, error.to_string()))?;
+    Ok(0)
 }
 
 fn run_package_command(arguments: impl Iterator<Item = OsString>) -> Result<u8, (u8, String)> {

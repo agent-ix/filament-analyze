@@ -27,7 +27,7 @@ adopt that reviewed component or record a reviewed plan delta explaining the rem
 
 The application-owned `filament.analysis-report/v1` and `filament.differential-report/v2` formats remain
 in this crate because they are runtime product outputs, not assurance collectors. Retained suite-run
-transcription and audit adopt Quoin 0.23.1; no local collector, envelope builder, or verifier script
+transcription and audit adopt Quoin; no local collector, envelope builder, or verifier script
 is added. Because `filament-contract-ir#20` has not selected the shared PGM-01 envelope/integrity
 component, that envelope lane remains explicitly `unavailable` and cannot discharge FR-005-AC-2 or
 advance this task out of draft. The other issue #5 deliverables proceed independently.

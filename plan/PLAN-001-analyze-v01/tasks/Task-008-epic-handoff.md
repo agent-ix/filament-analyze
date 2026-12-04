@@ -6,7 +6,7 @@ status: not_started
 track: D
 priority: P0
 relationships:
-  - target: ix://agent-ix/quire-analyze/AA-001
+  - target: ix://agent-ix/filament-analyze/AA-001
     type: references
 ---
 # Task-008: Epic verification and human release handoff

@@ -6,7 +6,7 @@ status: done
 track: A
 priority: P0
 relationships:
-  - target: ix://agent-ix/quire-analyze/StR-001
+  - target: ix://agent-ix/filament-analyze/StR-001
     type: references
 ---
 # Task-001: Foundation specification and assurance

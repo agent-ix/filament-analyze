@@ -6,7 +6,7 @@ status: done
 track: B
 priority: P0
 relationships:
-  - target: ix://agent-ix/quire-analyze/FR-003
+  - target: ix://agent-ix/filament-analyze/FR-003
     type: references
 ---
 # Task-005: Bounded Z3 and cvc5 adapters

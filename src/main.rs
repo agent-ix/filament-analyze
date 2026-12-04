@@ -36,6 +36,11 @@ fn run() -> Result<u8, (u8, String)> {
     let mut arguments = env::args_os();
     let _program = arguments.next();
     match arguments.next().as_deref().and_then(|name| name.to_str()) {
+        Some("--version" | "-V") => {
+            write_primary_stdout(format!("{}\n", env!("FILAMENT_BUILD_VERSION")).as_bytes())
+                .map_err(|error| (4, error.to_string()))?;
+            return Ok(0);
+        }
         Some("publish-report") => {}
         Some("run-package") => return run_package_command(arguments),
         _ => {

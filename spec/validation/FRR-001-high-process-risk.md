@@ -57,7 +57,7 @@ These reasons describe the false assurance each feature could emit under IU-001;
 | Activity | Acceptance criterion |
 |---|---|
 | Check classification, source mapping, incomplete explanations, and model replay with adversarial results. | FR-004-AC-1 through FR-004-AC-5 |
-| Validate report schema/envelope, differential outcomes, atomic publication, and retained regression cases. | FR-005-AC-1 through FR-005-AC-8 |
+| Validate report schema/envelope, differential outcomes, atomic publication, and retained regression cases. | FR-005-AC-1 through FR-005-AC-9 |
 | Run package fixtures across input, selection, solver, output, and failure boundaries. | FR-009-AC-1 through FR-009-AC-39 |
 | Verify integer query logic, exact lowering, solver outcomes, and refusal cases. | FR-010-AC-1 through FR-010-AC-11 |
 | Replay integer witnesses against all assertions and declared bounds. | FR-011-AC-1 through FR-011-AC-11 |

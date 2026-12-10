@@ -29,8 +29,9 @@ FSL source (in fences of spec documents or in standalone files) is parsed and ch
 The runner input `--package FILE` is that `filament.contract-package/v1` document. The runner reads it
 with `ContractPackageWireV1::read(bytes, limits, dependencies)` of `filament-contract-model`, with
 `limits = CheckedPackageReadLimits::bounded()` (1,048,576 canonical bytes, 10,000 nodes) and
-`dependencies` empty. The reader returns `Admitted`, `Refused`, `Incomplete` or `CatalogUnavailable`:
-`Admitted` proceeds, `Refused` and `Incomplete` exit `2` naming the refusal or the exhausted limit, and
+`dependencies` empty. The reader returns `HostAllocationFailed`, `Admitted`, `Refused`, `Incomplete` or
+`CatalogUnavailable`: `Admitted` proceeds, `Refused` and `Incomplete` exit `2` naming the refusal or
+the exhausted limit, `HostAllocationFailed` exits `4` naming the failed host allocation, and
 `CatalogUnavailable` exits `4` because it is a reader and catalog skew, not a verdict on the input. A
 package that names dependencies is refused by the empty dependency map and exits `2`.
 
@@ -441,6 +442,7 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 | FR-009-AC-37 | Regions are matched by exact comparison of `authority` and `identity`: a span differing in case, a leading `./`, a doubled separator or a trailing separator does not contain the region, and a span that then matches nothing exits `2` as an unmatched span. | Test |
 | FR-009-AC-38 | The six cases RP-SAT, RP-UNSAT, RP-UNSUPPORTED, RP-TIMEOUT, RP-MISSING-ENGINE and RP-DISAGREE of [TC-006](../test/TC-006-differential-counterexample.md), each over a package built at test time (FR-009-AC-27) and stub `producer-execute` results, run through `run_package` and through the spawned `run-package` binary with the same `--package`, `--z3`, `--cvc5`, `--producer-execute` and `--output` paths (the output removed between the two runs), give the same exit status (`0`, `1`, `2`, `3`, `3`, `3` in that order), no report for RP-UNSUPPORTED and a valid report for the others whose bytes are equal once every `elapsedMs` is `0`; for RP-UNSUPPORTED `RunnerError::message()` and the CLI stderr each name `semantic_graph.nodes[N]` and no `producer-execute` request is made; RP-TIMEOUT, RP-MISSING-ENGINE and RP-DISAGREE retain both engine records, record the dispositions `inconclusive`, `unavailable` and `disagreement`, and are never reported as `satisfied` or `refuted`. | Test |
 | FR-009-AC-39 | With the real `engineering-assurance` executable and real Z3 and cvc5, the RP-SAT package (`consistent()`) exits `0` with agreed status `satisfied` and the RP-UNSAT package (`contradictory()`) exits `1` with agreed status `refuted`, each with a report that validates; the test is skipped with a stated reason when the executable or either solver is absent, and a skip is not evidence for FR-009-AC-38. | Test |
+| FR-009-AC-40 | When `ContractPackageWireV1::read` returns `HostAllocationFailed` with its stage, locus, requested bytes and consumed bytes, the runner exits `4`, names the allocation failure and its stage in the diagnostic, and writes no report; it does not classify the package as refused or incomplete. | Test |
 | FR-009-AC-14 | A run with the real `engineering-assurance` executable and real Z3 and cvc5 on a contract-package fixture built at test time (FR-009-AC-27) exits `0` or `1` and its report validates; the test is skipped with a stated reason when either solver or the executable is absent. | Test |
 
 ## Dependencies
@@ -475,10 +477,11 @@ change, and none is closed by invented behaviour here.
    only, with no Cargo dependency on `engineering-assurance`.
 5. Integer types, operation rows and overflow policy are defined by FR-010 and FR-012, which extend this
    requirement; the package has no overflow policy field, and FR-012 states the mapping.
-6. The `filament-contract-model` revision in `Cargo.lock` predates the `CatalogUnavailable` variant of
-   `ContractPackageReadResult` that `Cargo.toml` (branch `main`) delivers. The implementing change updates
-   the lock to current `main` of `filament-contract-ir` so the reader has the four variants the Input section
-   handles.
+6. The original implementation's `filament-contract-model` revision predates the `CatalogUnavailable`
+   variant of `ContractPackageReadResult` delivered by the `filament-contract-ir` branch. The lock now
+   selects `filament-contract-model` 0.1.3, whose reader also distinguishes `HostAllocationFailed` and
+   whose `CheckedTerm` carries `temporal_profile` and `binder` data. The runner treats host allocation
+   failure as exit `4`, separate from an input refusal or exhausted limit.
 7. Whether the `source` reference and byte region of an `analysis_claim` node of a package lowered from QSL
    spell the QSL file and cover the declaration text that a caller selects is decided by the producer of
    `analysis_claim` nodes (QSL-1900, cited by VER-98), which is not defined here. Until it holds, a

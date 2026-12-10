@@ -8,7 +8,7 @@
 use filament_analyze::{translate_analysis_claims, AnalysisTranslation, TranslationError};
 use filament_contract_model::{
     CheckedNodeId, CheckedNodeTag, CheckedPackageEvidence, CheckedPackageReadLimits,
-    CheckedPackageV2, CheckedPackageV2ReadResult, CompleteLoweringProfileV2,
+    CheckedPackageRefusal, CheckedPackageV2, CheckedPackageV2ReadResult, CompleteLoweringProfileV2,
     CompleteLoweringRecordV2, ContractPackageReadResult, ContractPackageV1, ContractPackageWireV1,
     ExpressionKind, LoweringProfileRef, StateObservation,
 };
@@ -30,8 +30,28 @@ pub fn id(label: &str) -> Value {
     json!({"package": PACKAGE, "path": [label], "ordinal": 0})
 }
 
+fn node_sort_key(node: &Value) -> (&str, Vec<&str>, u64) {
+    (
+        node["node_id"]["package"].as_str().expect("node package"),
+        node["node_id"]["path"]
+            .as_array()
+            .expect("node path")
+            .iter()
+            .map(|segment| segment.as_str().expect("path segment"))
+            .collect(),
+        node["node_id"]["ordinal"].as_u64().expect("node ordinal"),
+    )
+}
+
 pub fn reference(label: &str) -> Value {
     json!({"term": "reference", "target": id(label)})
+}
+
+fn truncating_division_definition() -> Value {
+    json!({
+        "authority": "agent-ix",
+        "identity": "filament.value.integer-division.truncating/v1",
+    })
 }
 
 pub fn literal(ty: &str, kind: &str, value: Value) -> Value {
@@ -219,10 +239,18 @@ impl Document {
         } else {
             ("binary", "binary")
         };
+        let laws = if identity == "filament.op.integer.div" {
+            json!([{
+                "role": "integer_division",
+                "definition": truncating_division_definition(),
+            }])
+        } else {
+            json!([])
+        };
         let body = json!({
             "term": "application",
             "operator": operator,
-            "operation": {"identity": identity, "laws": [], "mode": null,
+            "operation": {"identity": identity, "laws": laws, "mode": null,
                 "member": null, "leaves": []},
             "result_type": id(result),
             "arguments": arguments.iter().map(|argument| reference(argument)).collect::<Vec<_>>(),
@@ -619,6 +647,43 @@ impl Document {
     pub fn value(&self) -> Value {
         let source = json!({"authority": "agent-ix", "identity": self.source_identity});
         let definition = |identity: &str| json!({"authority": "agent-ix", "identity": identity});
+        let mut claim_nodes = self
+            .nodes
+            .iter()
+            .zip(&self.regions)
+            .filter(|(node, _)| node["node_tag"] == "claim")
+            .collect::<Vec<_>>();
+        claim_nodes.sort_by(|(left, _), (right, _)| node_sort_key(left).cmp(&node_sort_key(right)));
+        let claim_names = claim_nodes
+            .iter()
+            .enumerate()
+            .map(|(index, (node, (start, end)))| {
+                let name = format!("claim_{}", index + 1);
+                json!({
+                    "declaration": node["node_id"],
+                    "occurrence": {
+                        "role": node["occurrences"][0]["role"],
+                        "ordinal": 0,
+                    },
+                    "name": name,
+                    "qualified_name": [name],
+                    "declaration_region": {
+                        "source": source,
+                        "start": start,
+                        "end": end,
+                    },
+                })
+            })
+            .collect::<Vec<_>>();
+        let definition_selections = if self
+            .nodes
+            .iter()
+            .any(|node| node["body"]["operation"]["identity"] == "filament.op.integer.div")
+        {
+            vec![truncating_division_definition()]
+        } else {
+            Vec::new()
+        };
         let source_map = self
             .nodes
             .iter()
@@ -632,14 +697,14 @@ impl Document {
                 })
             })
             .collect::<Vec<_>>();
-        json!({
+        let mut document = json!({
             "contract_version": "filament.checked-package/v2",
             "name": self.name,
             "lock": {
                 "sources": [source],
                 "edition": {"role": "edition", "definition": definition("filament.fixture.edition/v1")},
                 "profile_selections": [],
-                "definition_selections": [],
+                "definition_selections": definition_selections,
                 "required_features": [FEATURE],
                 "dependency_selections": [],
             },
@@ -651,7 +716,11 @@ impl Document {
             "source_map": source_map,
             "capability_report": [{"feature": FEATURE, "disposition": "available"}],
             "diagnostics": {"catalog": definition("filament.fixture.diagnostics-catalog/v1"), "entries": []},
-        })
+        });
+        if !claim_names.is_empty() {
+            document["claim_names"] = json!(claim_names);
+        }
+        document
     }
 
     /// The document with the fixture package name replaced by this document's name.
@@ -668,6 +737,20 @@ impl Document {
         match CheckedPackageV2::read(&bytes, CheckedPackageReadLimits::bounded(), &evidence) {
             CheckedPackageV2ReadResult::Admitted(package) => *package,
             other => panic!("checked package refused: {other:?}"),
+        }
+    }
+
+    /// The strict reader's refusal for this checked-package document.
+    pub fn refusal(&self) -> CheckedPackageRefusal {
+        let mut evidence = CheckedPackageEvidence::new();
+        evidence.support_feature(FEATURE);
+        match CheckedPackageV2::read(
+            &self.document_bytes(),
+            CheckedPackageReadLimits::bounded(),
+            &evidence,
+        ) {
+            CheckedPackageV2ReadResult::Refused(refusal) => refusal,
+            other => panic!("checked package was not refused: {other:?}"),
         }
     }
 

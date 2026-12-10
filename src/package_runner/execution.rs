@@ -12,9 +12,10 @@ use std::{
 };
 
 use filament_contract_model::{
-    CheckedNodeId, CheckedPackageReadLimits, CheckedTerm, ContractPackageReadResult,
-    ContractPackageV1, ContractPackageWireV1,
+    CheckedNodeId, CheckedPackageHostAllocationFailed, CheckedPackageReadLimits, CheckedTerm,
+    ContractPackageReadResult, ContractPackageV1, ContractPackageWireV1,
 };
+use ix_trace_rs::implements;
 use serde::Deserialize;
 
 use super::{
@@ -49,7 +50,17 @@ static ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// Returns the exit status and diagnostic of a usage, input, executor or publication failure;
 /// no report is written for such a failure, except that a publication that fails with
 /// `published-durability-unknown` leaves the renamed report in place.
+#[implements("FR-009-AC-40")]
 pub fn run_package(arguments: &RunPackageArguments) -> Result<u8, RunnerError> {
+    run_package_with_reader(arguments, read_contract_package)
+}
+
+/// The shared runner path with an injectable package reader for deterministic failure tests.
+#[implements("FR-009-AC-40")]
+fn run_package_with_reader(
+    arguments: &RunPackageArguments,
+    read_package: impl Fn(&[u8], CheckedPackageReadLimits) -> ContractPackageReadResult,
+) -> Result<u8, RunnerError> {
     let producer = checked_executable(&arguments.producer_execute, "--producer-execute")?;
     let z3 = solver_config(SolverEngine::Z3, &arguments.z3, "--z3")?;
     let cvc5 = solver_config(SolverEngine::Cvc5, &arguments.cvc5, "--cvc5")?;
@@ -68,6 +79,7 @@ pub fn run_package(arguments: &RunPackageArguments) -> Result<u8, RunnerError> {
         &arguments.package,
         arguments.select.as_deref(),
         arguments.request,
+        read_package,
     )?;
 
     if fs::symlink_metadata(&output).is_ok() {
@@ -184,10 +196,12 @@ struct ClaimSelectionSpan {
 }
 
 /// Read and admit the package, apply any source selection, translate it and lower the request.
+#[implements("FR-009-AC-40")]
 fn read_query(
     package: &Path,
     selection_path: Option<&Path>,
     requested: RunPackageRequest,
+    read_package: impl Fn(&[u8], CheckedPackageReadLimits) -> ContractPackageReadResult,
 ) -> Result<(QueryBundle, Option<ClaimSelectionReport>), RunnerError> {
     let unreadable = |error: &dyn fmt::Display| {
         RunnerError::usage(format!("--package {}: {error}", package.display()))
@@ -200,11 +214,10 @@ fn read_query(
     fs::File::open(package)
         .and_then(|file| file.take(MAX_PACKAGE_READ_BYTES).read_to_end(&mut bytes))
         .map_err(|error| unreadable(&error))?;
-    let admitted = match ContractPackageWireV1::read(
-        &bytes,
-        CheckedPackageReadLimits::bounded(),
-        &Default::default(),
-    ) {
+    let admitted = match read_package(&bytes, CheckedPackageReadLimits::bounded()) {
+        ContractPackageReadResult::HostAllocationFailed(failure) => {
+            return Err(host_allocation_failure(failure));
+        }
         ContractPackageReadResult::Admitted(admitted) => admitted,
         ContractPackageReadResult::Refused(refusal) => {
             return Err(unreadable(&format!("the package is refused: {refusal}")));
@@ -247,6 +260,22 @@ fn read_query(
         ClaimSelectionReport::new(selected_ids, excluded_ids)
     });
     Ok((query, report))
+}
+
+fn read_contract_package(
+    bytes: &[u8],
+    limits: CheckedPackageReadLimits,
+) -> ContractPackageReadResult {
+    ContractPackageWireV1::read(bytes, limits, &Default::default())
+}
+
+/// A reader allocation failure is a host fault, not a refusal or limit imposed by package data.
+#[implements("FR-009-AC-40")]
+fn host_allocation_failure(failure: CheckedPackageHostAllocationFailed) -> RunnerError {
+    RunnerError::failure(format!(
+        "the package reader could not allocate {} bytes at {:?} during {:?} after {} bytes were charged",
+        failure.requested, failure.locus, failure.stage, failure.consumed
+    ))
 }
 
 fn read_claim_selection(
@@ -596,11 +625,48 @@ fn invoke(
 
 #[cfg(test)]
 mod tests {
-    use super::{collect_claim_references, read_bounded_reader, record_reached_node};
-    use filament_contract_model::{CheckedNodeId, CheckedTerm};
+    use super::super::{RunPackageArguments, RunPackageRequest, EXIT_FAILURE};
+    use super::{
+        collect_claim_references, read_bounded_reader, record_reached_node, run_package_with_reader,
+    };
+    use filament_contract_model::{
+        CheckedNodeId, CheckedPackageHostAllocationFailed, CheckedTerm, ContractPackageReadResult,
+        NativeJoinLocus, NativeJoinLocusSource, PackageReadStage,
+    };
+    use ix_trace_rs::trace;
     use serde_json::json;
     use std::collections::{BTreeMap, BTreeSet};
+    use std::fs;
     use std::io::Cursor;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_DIRECTORY_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDirectory(PathBuf);
+
+    impl TestDirectory {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "filament-analyze-reader-failure-{}-{}",
+                std::process::id(),
+                TEST_DIRECTORY_COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&path).expect("temporary directory");
+            Self(path)
+        }
+
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn missing_selection_graph_nodes_and_terms_are_ignored_safely() {
@@ -636,5 +702,46 @@ mod tests {
         .expect_err("stream exceeded limit after metadata check");
         assert_eq!(error.class(), super::super::EXIT_USAGE);
         assert!(error.message().contains("exceeds the 4-byte limit"));
+    }
+
+    #[trace("FR-009-AC-40")]
+    #[test]
+    fn package_reader_allocation_failure_is_a_runner_fault_without_a_report() {
+        let directory = TestDirectory::new();
+        let package = directory.path().join("package.json");
+        let output = directory.path().join("report.json");
+        let executable = directory.path().join("tool");
+        fs::write(&package, b"reader seam input").expect("package input");
+        fs::write(&executable, b"#!/bin/sh\nexit 0\n").expect("tool script");
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))
+            .expect("executable permissions");
+
+        let arguments = RunPackageArguments {
+            package,
+            output: output.clone(),
+            z3: PathBuf::from(&executable),
+            cvc5: PathBuf::from(&executable),
+            producer_execute: executable,
+            select: None,
+            request: RunPackageRequest::Consistency,
+        };
+        let error = run_package_with_reader(&arguments, |_, _| {
+            ContractPackageReadResult::HostAllocationFailed(CheckedPackageHostAllocationFailed {
+                stage: PackageReadStage::Graph,
+                locus: NativeJoinLocus {
+                    source: NativeJoinLocusSource::PackageRead(PackageReadStage::Graph, 4),
+                    form: "graph_node",
+                },
+                requested: 256,
+                consumed: 128,
+            })
+        })
+        .expect_err("reader allocation failure");
+
+        assert_eq!(error.class(), EXIT_FAILURE);
+        assert!(error.message().contains("could not allocate 256 bytes"));
+        assert!(error.message().contains("during Graph"));
+        assert!(error.message().contains("128 bytes were charged"));
+        assert!(!output.exists(), "reader failure must not publish a report");
     }
 }

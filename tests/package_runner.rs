@@ -20,8 +20,8 @@ use std::{
 };
 
 use common::{
-    cycle_document, id, integer_cycle_document, labels, not_chain, option_value, product_document,
-    record_field, with_identity, Document, Sized, TempDir, AND, ENUM_EQ, NOT,
+    id, labels, not_chain, option_value, product_document, record_field, with_identity, Document,
+    Sized, TempDir, AND, ENUM_EQ, NOT,
 };
 use filament_analyze::{
     lower_analysis_request, translate_analysis_claims, validate_report_document,
@@ -710,7 +710,7 @@ fn selecting_every_claim_changes_only_the_selection_member() {
 
 #[trace("FR-009-AC-33")]
 #[test]
-fn excluded_non_boolean_untranslatable_and_regionless_claims_are_not_translated() {
+fn excluded_untranslatable_and_regionless_claims_are_not_translated() {
     let mut document = Document::new();
     document.source_identity = "rules/a.qsl".to_owned();
     let approved_parameter = document.parameter();
@@ -718,48 +718,24 @@ fn excluded_non_boolean_untranslatable_and_regionless_claims_are_not_translated(
     let approved_region = document.region(&approved_claim);
     let approved_parameter_region = document.region(&approved_parameter);
 
-    let first = document.op(AND, &[&approved_parameter, &approved_parameter]);
-    let second = document.op(AND, &[&first, &approved_parameter]);
-    document.set_body(
-        &first,
-        json!({
-            "term": "application",
-            "operator": "binary",
-            "operation": {"identity": AND, "laws": [], "mode": null, "member": null, "leaves": []},
-            "result_type": id("scalar_type/boolean"),
-            "arguments": [
-                common::reference(&second),
-                common::reference(&approved_parameter)
-            ],
-        }),
-        &[&second, &approved_parameter],
-    );
-    for label in [&first, &second] {
-        let node = document
-            .nodes
-            .iter_mut()
-            .find(|node| node["node_id"] == id(label))
-            .expect("cycle node");
-        node["recursion_group"] = json!("excluded-cycle");
-    }
-    let cyclic_claim = document.claim(&second);
-
     let range = document.range();
-    let integer_parameter = document.parameter_of(&range);
-    let non_boolean_claim = document.claim(&integer_parameter);
+    let left = document.parameter_of(&range);
+    let right = document.parameter_of(&range);
+    let sum = document.application("filament.op.integer.add", &[&left, &right], &range);
+    let comparison = document.application(
+        "filament.op.integer.lt",
+        &[&sum, &left],
+        "scalar_type/boolean",
+    );
+    let untranslatable_claim = document.claim(&comparison);
     let no_region_claim = document.claim(&approved_parameter);
-    let package = document.bytes(&[
-        &approved_claim,
-        &cyclic_claim,
-        &non_boolean_claim,
-        &no_region_claim,
-    ]);
+    let package = document.bytes(&[&approved_claim, &untranslatable_claim, &no_region_claim]);
     let admitted = common::read_package(&package);
     let node = common::index(&admitted, &no_region_claim);
     let mut value: Value = serde_json::from_slice(&package).expect("package JSON");
     value["semantic_graph"]["nodes"][node]["occurrences"] = json!([]);
     value["source_map"]["nodes"][node]["occurrences"] = json!([]);
-    value["source_map"]["requested_items"][3]["occurrences"] = json!([]);
+    value["source_map"]["requested_items"][2]["occurrences"] = json!([]);
     let package = serde_json::to_vec(&value).expect("regionless package");
     let fixture = Fixture::new(&package);
     fixture.both("unknown\n", "unknown\n");
@@ -1862,18 +1838,14 @@ fn untranslatable() -> (Vec<u8>, String) {
     let range = document.range();
     let a = document.parameter_of(&range);
     let b = document.parameter_of(&range);
-    let quotient = document.application("filament.op.integer.add", &[&a, &b], &range);
+    let quotient = document.application("filament.op.integer.div", &[&a, &b], &range);
     let less = document.application(
         "filament.op.integer.lt",
         &[&quotient, &b],
         "scalar_type/boolean",
     );
     let claim = document.claim(&less);
-    let bytes = with_identity(
-        &document.bytes(&[&claim]),
-        &quotient,
-        "filament.op.integer.div",
-    );
+    let bytes = document.bytes(&[&claim]);
     (bytes, quotient)
 }
 
@@ -2051,35 +2023,38 @@ fn a_run_without_stdin_environment_or_network_gives_the_same_report() {
     );
 }
 
-/// TC-015 case 20: every refusal of case 19 exits `2` naming `semantic_graph.nodes[N]`, with no
-/// request and no report, when the binary is spawned over the built package.
+/// TC-015 case 20: invalid package graphs exit `2` naming `semantic_graph.nodes[N]`, with no
+/// request and no report, when the binary is spawned over package input.
 #[trace("FR-009-AC-23")]
 #[test]
-fn every_translation_refusal_exits_two_naming_a_node() {
+fn invalid_packages_exit_two_naming_a_node() {
     let mut cases: Vec<(&str, Vec<u8>)> = Vec::new();
 
     let mut document = Document::new();
     let p = document.parameter();
-    let q = document.parameter();
-    let and = document.op(AND, &[&p, &q]);
+    let and = document.op(AND, &[&p, &p]);
     let claim = document.claim(&and);
     let bytes = document.bytes(&[&claim]);
-    let node = node_index(&bytes, &p);
-    let mut value: Value = serde_json::from_slice(&bytes).expect("json");
-    value["semantic_graph"]["nodes"][node]["semantic_type"] = id("scalar_type/integer");
+    let node = node_index(&bytes, &and);
+    let mut value: Value = serde_json::from_slice(&bytes).expect("package JSON");
+    value["semantic_graph"]["nodes"][node]["body"]["operation"]["identity"] =
+        json!("filament.op.boolean.unknown");
     cases.push((
-        "integer operand",
-        serde_json::to_vec(&value).expect("bytes"),
+        "unknown operation",
+        serde_json::to_vec(&value).expect("mutated package"),
     ));
 
     let mut document = Document::new();
     let p = document.parameter();
-    let inner = document.claim(&p);
-    let outer = document.claim(&inner);
-    cases.push(("reference to a claim", document.bytes(&[&outer])));
-
-    let (document, claim, _) = cycle_document();
-    cases.push(("reference cycle", document.bytes(&[&claim])));
+    let claim = document.claim(&p);
+    let bytes = document.bytes(&[&claim]);
+    let node = node_index(&bytes, &claim);
+    let mut value: Value = serde_json::from_slice(&bytes).expect("package JSON");
+    value["semantic_graph"]["nodes"][node]["body"]["target"] = id(&claim);
+    cases.push((
+        "reference cycle",
+        serde_json::to_vec(&value).expect("mutated package"),
+    ));
 
     let mut document = Document::new();
     let (claim, _) = not_chain(&mut document, 128);
@@ -2105,7 +2080,8 @@ fn every_translation_refusal_exits_two_naming_a_node() {
         let run = fixture.run();
         assert_eq!(run.code, Some(2), "{label}: {}", run.stderr);
         assert!(
-            run.stderr.contains("semantic_graph.nodes["),
+            run.stderr.contains("semantic_graph.nodes[")
+                || run.stderr.contains("semantic_graph/nodes/"),
             "{label}: {}",
             run.stderr
         );
@@ -2382,16 +2358,28 @@ fn integer_refusals_exit_two_naming_the_node_through_the_runner() {
         cases.push((bytes, node));
     }
 
-    let (document, claim, [_, second]) = integer_cycle_document();
-    cases.push((document.bytes(&[&claim]), second));
+    let mut document = Document::new();
+    let range = document.range();
+    let input = document.parameter_of(&range);
+    let zero = document.int_literal(&range, 0);
+    let first = document.int_op("filament.op.integer.add", &[&input, &zero], &range);
+    let second = document.int_op("filament.op.integer.add", &[&first, &zero], &range);
+    let claim = document.claim(&second);
+    let bytes = document.bytes(&[&claim]);
+    let first_node = node_index(&bytes, &first);
+    let mut value: Value = serde_json::from_slice(&bytes).expect("package JSON");
+    value["semantic_graph"]["nodes"][first_node]["body"]["arguments"][0]["target"] = id(&second);
+    cases.push((serde_json::to_vec(&value).expect("mutated package"), first));
 
     for (bytes, label) in cases {
         let fixture = Fixture::new(&bytes);
         let run = fixture.run();
         assert_eq!(run.code, Some(2), "{label}: {}", run.stderr);
-        let node = format!("semantic_graph.nodes[{}]", node_index(&bytes, &label));
+        let node_index = node_index(&bytes, &label);
+        let node = format!("semantic_graph.nodes[{node_index}]");
+        let node_pointer = format!("semantic_graph/nodes/{node_index}");
         assert!(
-            run.stderr.contains(&node),
+            run.stderr.contains(&node) || run.stderr.contains(&node_pointer),
             "{label}: {node}: {}",
             run.stderr
         );

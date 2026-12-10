@@ -47,6 +47,13 @@ pub fn reference(label: &str) -> Value {
     json!({"term": "reference", "target": id(label)})
 }
 
+fn truncating_division_definition() -> Value {
+    json!({
+        "authority": "agent-ix",
+        "identity": "filament.value.integer-division.truncating/v1",
+    })
+}
+
 pub fn literal(ty: &str, kind: &str, value: Value) -> Value {
     json!({"term": "literal", "type": id(ty), "value_kind": kind, "value": value})
 }
@@ -232,10 +239,18 @@ impl Document {
         } else {
             ("binary", "binary")
         };
+        let laws = if identity == "filament.op.integer.div" {
+            json!([{
+                "role": "integer_division",
+                "definition": truncating_division_definition(),
+            }])
+        } else {
+            json!([])
+        };
         let body = json!({
             "term": "application",
             "operator": operator,
-            "operation": {"identity": identity, "laws": [], "mode": null,
+            "operation": {"identity": identity, "laws": laws, "mode": null,
                 "member": null, "leaves": []},
             "result_type": id(result),
             "arguments": arguments.iter().map(|argument| reference(argument)).collect::<Vec<_>>(),
@@ -660,6 +675,15 @@ impl Document {
                 })
             })
             .collect::<Vec<_>>();
+        let definition_selections = if self
+            .nodes
+            .iter()
+            .any(|node| node["body"]["operation"]["identity"] == "filament.op.integer.div")
+        {
+            vec![truncating_division_definition()]
+        } else {
+            Vec::new()
+        };
         let source_map = self
             .nodes
             .iter()
@@ -680,7 +704,7 @@ impl Document {
                 "sources": [source],
                 "edition": {"role": "edition", "definition": definition("filament.fixture.edition/v1")},
                 "profile_selections": [],
-                "definition_selections": [],
+                "definition_selections": definition_selections,
                 "required_features": [FEATURE],
                 "dependency_selections": [],
             },

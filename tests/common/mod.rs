@@ -8,7 +8,7 @@
 use filament_analyze::{translate_analysis_claims, AnalysisTranslation, TranslationError};
 use filament_contract_model::{
     CheckedNodeId, CheckedNodeTag, CheckedPackageEvidence, CheckedPackageReadLimits,
-    CheckedPackageV2, CheckedPackageV2ReadResult, CompleteLoweringProfileV2,
+    CheckedPackageRefusal, CheckedPackageV2, CheckedPackageV2ReadResult, CompleteLoweringProfileV2,
     CompleteLoweringRecordV2, ContractPackageReadResult, ContractPackageV1, ContractPackageWireV1,
     ExpressionKind, LoweringProfileRef, StateObservation,
 };
@@ -737,6 +737,20 @@ impl Document {
         match CheckedPackageV2::read(&bytes, CheckedPackageReadLimits::bounded(), &evidence) {
             CheckedPackageV2ReadResult::Admitted(package) => *package,
             other => panic!("checked package refused: {other:?}"),
+        }
+    }
+
+    /// The strict reader's refusal for this checked-package document.
+    pub fn refusal(&self) -> CheckedPackageRefusal {
+        let mut evidence = CheckedPackageEvidence::new();
+        evidence.support_feature(FEATURE);
+        match CheckedPackageV2::read(
+            &self.document_bytes(),
+            CheckedPackageReadLimits::bounded(),
+            &evidence,
+        ) {
+            CheckedPackageV2ReadResult::Refused(refusal) => refusal,
+            other => panic!("checked package was not refused: {other:?}"),
         }
     }
 

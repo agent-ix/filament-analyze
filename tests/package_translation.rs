@@ -10,9 +10,10 @@ use filament_analyze::{
     RunPackageRequest, TranslationError, TranslationErrorKind,
 };
 use filament_contract_model::{
-    BooleanOperator, CheckedPackageReadLimits, ComparisonOperator, ContractPackageReadResult,
-    ContractPackageV1, ContractPackageWireV1, ExecutionPoint, ExpressionKind, QuantifierKind,
-    ValueDeclarationKind, ValueType,
+    BooleanOperator, CheckedPackageReadLimits, CheckedPackageRefusalCause,
+    CheckedPackageRefusalCode, ComparisonOperator, ContractPackageReadResult, ContractPackageV1,
+    ContractPackageWireV1, ExecutionPoint, ExpressionKind, QuantifierKind, ValueDeclarationKind,
+    ValueType,
 };
 use ix_trace_rs::trace;
 use serde_json::{json, Value};
@@ -989,10 +990,6 @@ fn a_claim_node_without_occurrences_is_refused_at_the_node() {
         value["semantic_graph"]["nodes"][node]["occurrences"] = json!([]);
         value["source_map"]["nodes"][node]["occurrences"] = json!([]);
         value["source_map"]["requested_items"][0]["occurrences"] = json!([]);
-        value["claim_names"]
-            .as_array_mut()
-            .expect("claim names")
-            .retain(|row| row["declaration"] != id(&claim));
     });
     let error = translate_analysis_claims(&package).expect_err("no occurrence");
     assert_refused_at(&package, &error, TranslationErrorKind::SourceRegion, &claim);
@@ -1005,11 +1002,21 @@ fn an_integer_typed_parameter_operand_is_refused_at_the_parameter() {
     let p = document.parameter_of("scalar_type/integer");
     let q = document.parameter();
     let and = document.op(AND, &[&p, &q]);
-    let claim = document.claim(&and);
-    let package = document.package(&[&claim]);
-    let error = translate_analysis_claims(&package).expect_err("integer parameter");
-    assert_refused_at(&package, &error, TranslationErrorKind::CannotLower, &p);
-    assert!(error.message().contains("not Boolean"), "{error}");
+    document.claim(&and);
+    let refusal = document.refusal();
+    assert_eq!(refusal.code, CheckedPackageRefusalCode::IllTyped);
+    assert_eq!(
+        refusal.cause,
+        Some(CheckedPackageRefusalCause::OperatorIneligible)
+    );
+    assert_eq!(
+        refusal.loci[0]
+            .path
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("/semantic_graph/nodes/5/body/arguments/0")
+    );
 }
 
 #[trace("FR-009-AC-23")]
@@ -1042,11 +1049,19 @@ fn a_reference_to_another_claim_is_refused_at_the_claim() {
 
 #[trace("FR-009-AC-23")]
 #[test]
-fn a_reference_cycle_is_refused() {
-    let (document, claim, [first, second]) = cycle_document();
-    let (package, error) = refusal(&document, &[&claim]);
-    assert_eq!(error.kind(), TranslationErrorKind::CannotLower, "{error}");
-    assert!(error.message().contains("cycle"), "{error}");
-    let named = error.node().expect("a node");
-    assert!([index(&package, &first), index(&package, &second)].contains(&named));
+fn a_reference_cycle_is_refused_at_checked_package_admission() {
+    let (document, _, _) = cycle_document();
+    let refusal = document.refusal();
+    assert_eq!(
+        refusal.code,
+        CheckedPackageRefusalCode::InvalidSemanticGraph
+    );
+    assert_eq!(
+        refusal.loci[0]
+            .path
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("/semantic_graph/nodes/4")
+    );
 }

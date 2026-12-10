@@ -30,6 +30,19 @@ pub fn id(label: &str) -> Value {
     json!({"package": PACKAGE, "path": [label], "ordinal": 0})
 }
 
+fn node_sort_key(node: &Value) -> (&str, Vec<&str>, u64) {
+    (
+        node["node_id"]["package"].as_str().expect("node package"),
+        node["node_id"]["path"]
+            .as_array()
+            .expect("node path")
+            .iter()
+            .map(|segment| segment.as_str().expect("path segment"))
+            .collect(),
+        node["node_id"]["ordinal"].as_u64().expect("node ordinal"),
+    )
+}
+
 pub fn reference(label: &str) -> Value {
     json!({"term": "reference", "target": id(label)})
 }
@@ -625,12 +638,7 @@ impl Document {
             .zip(&self.regions)
             .filter(|(node, _)| node["node_tag"] == "claim")
             .collect::<Vec<_>>();
-        claim_nodes.sort_by(|(left, _), (right, _)| {
-            left["node_id"]["package"]
-                .cmp(&right["node_id"]["package"])
-                .then_with(|| left["node_id"]["path"].cmp(&right["node_id"]["path"]))
-                .then_with(|| left["node_id"]["ordinal"].cmp(&right["node_id"]["ordinal"]))
-        });
+        claim_nodes.sort_by(|(left, _), (right, _)| node_sort_key(left).cmp(&node_sort_key(right)));
         let claim_names = claim_nodes
             .iter()
             .enumerate()

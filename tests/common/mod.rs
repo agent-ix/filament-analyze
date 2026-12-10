@@ -619,6 +619,39 @@ impl Document {
     pub fn value(&self) -> Value {
         let source = json!({"authority": "agent-ix", "identity": self.source_identity});
         let definition = |identity: &str| json!({"authority": "agent-ix", "identity": identity});
+        let mut claim_nodes = self
+            .nodes
+            .iter()
+            .zip(&self.regions)
+            .filter(|(node, _)| node["node_tag"] == "claim")
+            .collect::<Vec<_>>();
+        claim_nodes.sort_by(|(left, _), (right, _)| {
+            left["node_id"]["package"]
+                .cmp(&right["node_id"]["package"])
+                .then_with(|| left["node_id"]["path"].cmp(&right["node_id"]["path"]))
+                .then_with(|| left["node_id"]["ordinal"].cmp(&right["node_id"]["ordinal"]))
+        });
+        let claim_names = claim_nodes
+            .iter()
+            .enumerate()
+            .map(|(index, (node, (start, end)))| {
+                let name = format!("claim_{}", index + 1);
+                json!({
+                    "declaration": node["node_id"],
+                    "occurrence": {
+                        "role": node["occurrences"][0]["role"],
+                        "ordinal": 0,
+                    },
+                    "name": name,
+                    "qualified_name": [name],
+                    "declaration_region": {
+                        "source": source,
+                        "start": start,
+                        "end": end,
+                    },
+                })
+            })
+            .collect::<Vec<_>>();
         let source_map = self
             .nodes
             .iter()
@@ -632,7 +665,7 @@ impl Document {
                 })
             })
             .collect::<Vec<_>>();
-        json!({
+        let mut document = json!({
             "contract_version": "filament.checked-package/v2",
             "name": self.name,
             "lock": {
@@ -651,7 +684,11 @@ impl Document {
             "source_map": source_map,
             "capability_report": [{"feature": FEATURE, "disposition": "available"}],
             "diagnostics": {"catalog": definition("filament.fixture.diagnostics-catalog/v1"), "entries": []},
-        })
+        });
+        if !claim_names.is_empty() {
+            document["claim_names"] = json!(claim_names);
+        }
+        document
     }
 
     /// The document with the fixture package name replaced by this document's name.

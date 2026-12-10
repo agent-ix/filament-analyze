@@ -12,9 +12,10 @@ use std::{
 };
 
 use filament_contract_model::{
-    CheckedNodeId, CheckedPackageReadLimits, CheckedTerm, ContractPackageReadResult,
-    ContractPackageV1, ContractPackageWireV1,
+    CheckedNodeId, CheckedPackageHostAllocationFailed, CheckedPackageReadLimits, CheckedTerm,
+    ContractPackageReadResult, ContractPackageV1, ContractPackageWireV1,
 };
+use ix_trace_rs::implements;
 use serde::Deserialize;
 
 use super::{
@@ -184,6 +185,7 @@ struct ClaimSelectionSpan {
 }
 
 /// Read and admit the package, apply any source selection, translate it and lower the request.
+#[implements("FR-009-AC-40")]
 fn read_query(
     package: &Path,
     selection_path: Option<&Path>,
@@ -205,6 +207,9 @@ fn read_query(
         CheckedPackageReadLimits::bounded(),
         &Default::default(),
     ) {
+        ContractPackageReadResult::HostAllocationFailed(failure) => {
+            return Err(host_allocation_failure(failure));
+        }
         ContractPackageReadResult::Admitted(admitted) => admitted,
         ContractPackageReadResult::Refused(refusal) => {
             return Err(unreadable(&format!("the package is refused: {refusal}")));
@@ -247,6 +252,15 @@ fn read_query(
         ClaimSelectionReport::new(selected_ids, excluded_ids)
     });
     Ok((query, report))
+}
+
+/// A reader allocation failure is a host fault, not a refusal or limit imposed by package data.
+#[implements("FR-009-AC-40")]
+fn host_allocation_failure(failure: CheckedPackageHostAllocationFailed) -> RunnerError {
+    RunnerError::failure(format!(
+        "the package reader could not allocate {} bytes at {:?} during {:?} after {} bytes were charged",
+        failure.requested, failure.locus, failure.stage, failure.consumed
+    ))
 }
 
 fn read_claim_selection(
@@ -596,8 +610,14 @@ fn invoke(
 
 #[cfg(test)]
 mod tests {
-    use super::{collect_claim_references, read_bounded_reader, record_reached_node};
-    use filament_contract_model::{CheckedNodeId, CheckedTerm};
+    use super::{
+        collect_claim_references, host_allocation_failure, read_bounded_reader, record_reached_node,
+    };
+    use filament_contract_model::{
+        CheckedNodeId, CheckedPackageHostAllocationFailed, CheckedTerm, NativeJoinLocus,
+        NativeJoinLocusSource, PackageReadStage,
+    };
+    use ix_trace_rs::trace;
     use serde_json::json;
     use std::collections::{BTreeMap, BTreeSet};
     use std::io::Cursor;
@@ -636,5 +656,24 @@ mod tests {
         .expect_err("stream exceeded limit after metadata check");
         assert_eq!(error.class(), super::super::EXIT_USAGE);
         assert!(error.message().contains("exceeds the 4-byte limit"));
+    }
+
+    #[trace("FR-009-AC-40")]
+    #[test]
+    fn package_reader_allocation_failure_is_a_host_failure() {
+        let error = host_allocation_failure(CheckedPackageHostAllocationFailed {
+            stage: PackageReadStage::Graph,
+            locus: NativeJoinLocus {
+                source: NativeJoinLocusSource::PackageRead(PackageReadStage::Graph, 4),
+                form: "graph_node",
+            },
+            requested: 256,
+            consumed: 128,
+        });
+
+        assert_eq!(error.class(), super::super::EXIT_FAILURE);
+        assert!(error.message().contains("could not allocate 256 bytes"));
+        assert!(error.message().contains("during Graph"));
+        assert!(error.message().contains("128 bytes were charged"));
     }
 }

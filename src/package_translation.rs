@@ -760,6 +760,7 @@ impl<'a> Walker<'a> {
 
     /// The datatype of the type node `id`: an enum, a record or an option over a supported
     /// payload. The enum and record declarations it needs are recorded for the environment.
+    #[implements("FR-034-AC-7")]
     fn datatype(
         &mut self,
         id: &CheckedNodeId,
@@ -784,7 +785,10 @@ impl<'a> Walker<'a> {
                 .map(|name| ValueType::Record { name }),
             Some(CheckedNodeKind::CompositeType(CompositeTypeForm::Option)) => {
                 let payload = match self.terms[type_node] {
-                    Some(CheckedTerm::Aggregate { members }) => match members.as_slice() {
+                    Some(CheckedTerm::Aggregate {
+                        members,
+                        temporal_profile: None,
+                    }) => match members.as_slice() {
                         [CheckedTerm::Reference { target }] => target,
                         _ => return Err(cannot_lower(type_node, "the option has no payload")),
                     },
@@ -969,19 +973,29 @@ impl<'a> Walker<'a> {
         Ok(name)
     }
 
+    #[implements("FR-034-AC-7")]
     fn record_fields(
         &mut self,
         type_node: usize,
         name: &SymbolName,
         depth: usize,
     ) -> Result<RecordDeclaration, TranslationError> {
-        let Some(CheckedTerm::Aggregate { members }) = self.terms[type_node] else {
+        let Some(CheckedTerm::Aggregate {
+            members,
+            temporal_profile: None,
+        }) = self.terms[type_node]
+        else {
             return Err(cannot_lower(type_node, "the record has no field list"));
         };
         let span = self.type_span(type_node)?;
         let mut fields = Vec::with_capacity(members.len());
         for member in members {
-            let CheckedTerm::Binding { name: field, value } = member else {
+            let CheckedTerm::Binding {
+                name: field,
+                binder: None,
+                value,
+            } = member
+            else {
                 return Err(cannot_lower(type_node, "the record field is not a binding"));
             };
             let CheckedTerm::Reference { target } = &**value else {
@@ -996,6 +1010,7 @@ impl<'a> Walker<'a> {
             .map_err(|diagnostics| first_cannot_lower(type_node, &diagnostics))
     }
 
+    #[implements("FR-034-AC-1")]
     fn range_bounds(
         &self,
         id: &CheckedNodeId,
@@ -1003,12 +1018,21 @@ impl<'a> Walker<'a> {
     ) -> Result<(i128, i128), TranslationError> {
         let bad = || cannot_lower(node, "the integer_range bounds are not 128-bit integers");
         let body = self.lookup(id).and_then(|index| self.terms[index]);
-        let Some(CheckedTerm::Aggregate { members }) = body else {
+        let Some(CheckedTerm::Aggregate {
+            members,
+            temporal_profile: None,
+        }) = body
+        else {
             return Err(bad());
         };
         let bound = |name: &str| -> Option<i128> {
             members.iter().find_map(|member| {
-                let CheckedTerm::Binding { name: found, value } = member else {
+                let CheckedTerm::Binding {
+                    name: found,
+                    binder: None,
+                    value,
+                } = member
+                else {
                     return None;
                 };
                 if found.as_ref() != name {
@@ -1356,7 +1380,11 @@ impl<'a> Walker<'a> {
                 "the collection constructor and type disagree",
             ));
         }
-        let Some(CheckedTerm::Aggregate { members }) = self.terms[collection_type_node] else {
+        let Some(CheckedTerm::Aggregate {
+            members,
+            temporal_profile: None,
+        }) = self.terms[collection_type_node]
+        else {
             return Err(cannot_lower(
                 node,
                 "the collection type has no element type",
@@ -1458,7 +1486,12 @@ impl<'a> Walker<'a> {
             self.spans.node(domain_node)?,
         );
 
-        let CheckedTerm::Binding { name, value, .. } = &arguments[1] else {
+        let CheckedTerm::Binding {
+            name,
+            binder: None,
+            value,
+        } = &arguments[1]
+        else {
             return Err(cannot_lower(
                 node,
                 "the quantifier body is not a named binder",
@@ -1470,16 +1503,22 @@ impl<'a> Walker<'a> {
             if *kind != Some(CheckedNodeKind::Value(ValueForm::Parameter)) {
                 continue;
             }
-            let Some(CheckedTerm::Aggregate { members }) = self.terms[position] else {
+            let Some(CheckedTerm::Aggregate {
+                members,
+                temporal_profile: None,
+            }) = self.terms[position]
+            else {
                 continue;
             };
             let parameter_name = members.iter().find_map(|member| match member {
-                CheckedTerm::Binding { name, value, .. } if name.as_ref() == "name" => {
-                    match value.as_ref() {
-                        CheckedTerm::Literal { value, .. } => value.as_str(),
-                        _ => None,
-                    }
-                }
+                CheckedTerm::Binding {
+                    name,
+                    binder: None,
+                    value,
+                } if name.as_ref() == "name" => match value.as_ref() {
+                    CheckedTerm::Literal { value, .. } => value.as_str(),
+                    _ => None,
+                },
                 _ => None,
             });
             if parameter_name == Some(binder_name) {

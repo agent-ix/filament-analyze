@@ -760,6 +760,10 @@ fn excluded_non_boolean_untranslatable_and_regionless_claims_are_not_translated(
     value["semantic_graph"]["nodes"][node]["occurrences"] = json!([]);
     value["source_map"]["nodes"][node]["occurrences"] = json!([]);
     value["source_map"]["requested_items"][3]["occurrences"] = json!([]);
+    value["claim_names"]
+        .as_array_mut()
+        .expect("claim names")
+        .retain(|row| row["declaration"] != id(&no_region_claim));
     let package = serde_json::to_vec(&value).expect("regionless package");
     let fixture = Fixture::new(&package);
     fixture.both("unknown\n", "unknown\n");
@@ -1862,18 +1866,14 @@ fn untranslatable() -> (Vec<u8>, String) {
     let range = document.range();
     let a = document.parameter_of(&range);
     let b = document.parameter_of(&range);
-    let quotient = document.application("filament.op.integer.add", &[&a, &b], &range);
+    let quotient = document.application("filament.op.integer.div", &[&a, &b], &range);
     let less = document.application(
         "filament.op.integer.lt",
         &[&quotient, &b],
         "scalar_type/boolean",
     );
     let claim = document.claim(&less);
-    let bytes = with_identity(
-        &document.bytes(&[&claim]),
-        &quotient,
-        "filament.op.integer.div",
-    );
+    let bytes = document.bytes(&[&claim]);
     (bytes, quotient)
 }
 
@@ -1937,6 +1937,10 @@ fn a_claim_without_occurrences_exits_two_naming_the_node() {
     value["semantic_graph"]["nodes"][node]["occurrences"] = json!([]);
     value["source_map"]["nodes"][node]["occurrences"] = json!([]);
     value["source_map"]["requested_items"][0]["occurrences"] = json!([]);
+    value["claim_names"]
+        .as_array_mut()
+        .expect("claim names")
+        .retain(|row| row["declaration"] != id(&claim));
     let fixture = Fixture::new(&serde_json::to_vec(&value).expect("bytes"));
     let run = fixture.run();
     assert_eq!(run.code, Some(2), "{}", run.stderr);
@@ -2059,18 +2063,11 @@ fn every_translation_refusal_exits_two_naming_a_node() {
     let mut cases: Vec<(&str, Vec<u8>)> = Vec::new();
 
     let mut document = Document::new();
-    let p = document.parameter();
+    let p = document.parameter_of("scalar_type/integer");
     let q = document.parameter();
     let and = document.op(AND, &[&p, &q]);
     let claim = document.claim(&and);
-    let bytes = document.bytes(&[&claim]);
-    let node = node_index(&bytes, &p);
-    let mut value: Value = serde_json::from_slice(&bytes).expect("json");
-    value["semantic_graph"]["nodes"][node]["semantic_type"] = id("scalar_type/integer");
-    cases.push((
-        "integer operand",
-        serde_json::to_vec(&value).expect("bytes"),
-    ));
+    cases.push(("integer operand", document.bytes(&[&claim])));
 
     let mut document = Document::new();
     let p = document.parameter();

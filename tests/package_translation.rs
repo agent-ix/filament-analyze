@@ -989,6 +989,10 @@ fn a_claim_node_without_occurrences_is_refused_at_the_node() {
         value["semantic_graph"]["nodes"][node]["occurrences"] = json!([]);
         value["source_map"]["nodes"][node]["occurrences"] = json!([]);
         value["source_map"]["requested_items"][0]["occurrences"] = json!([]);
+        value["claim_names"]
+            .as_array_mut()
+            .expect("claim names")
+            .retain(|row| row["declaration"] != id(&claim));
     });
     let error = translate_analysis_claims(&package).expect_err("no occurrence");
     assert_refused_at(&package, &error, TranslationErrorKind::SourceRegion, &claim);
@@ -998,15 +1002,11 @@ fn a_claim_node_without_occurrences_is_refused_at_the_node() {
 #[test]
 fn an_integer_typed_parameter_operand_is_refused_at_the_parameter() {
     let mut document = Document::new();
-    let p = document.parameter();
+    let p = document.parameter_of("scalar_type/integer");
     let q = document.parameter();
     let and = document.op(AND, &[&p, &q]);
     let claim = document.claim(&and);
-    let built = document.package(&[&claim]);
-    let node = index(&built, &p);
-    let package = mutated(&document.bytes(&[&claim]), |value| {
-        value["semantic_graph"]["nodes"][node]["semantic_type"] = id("scalar_type/integer");
-    });
+    let package = document.package(&[&claim]);
     let error = translate_analysis_claims(&package).expect_err("integer parameter");
     assert_refused_at(&package, &error, TranslationErrorKind::CannotLower, &p);
     assert!(error.message().contains("not Boolean"), "{error}");

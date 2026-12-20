@@ -418,9 +418,10 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 - When a solver path, the `producer-execute` path or the parent directory of `--output` has a symbolic
   link in any component, the runner shall exit `2`, name the path on stderr and write no report,
   because `producer-execute` refuses such paths.
-- When an `analysis_claim` body is a Boolean-typed term that the translation of the previous section
-  cannot lower, the runner shall exit `2`, name the node as `semantic_graph.nodes[N]` on stderr and
-  write no report.
+- When translation refuses a Boolean `analysis_claim` because a term is unsupported or ill-typed
+  or a literal is out of range, the runner shall exit `2`, name the node as
+  `semantic_graph.nodes[N]` on stderr, and write no report. Typed translation stops use the
+  package-admission stop table for their exit classes.
 - When package admission and query translation succeed, the runner shall check for an existing
   destination before creating the capability root.
 - When the output check finds an existing destination or a missing or unwritable parent directory
@@ -465,7 +466,7 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 | FR-009-AC-13 | `run-package --help` lists the five required arguments (`--package`, `--z3`, `--cvc5`, `--producer-execute`, `--output`) and includes `--select`. Its exit classes `0` to `4` state the published-report guarantee for exit `3` and reader operation and literal translation failures under exit `4`. The runner's library documentation describes the same exit behavior. | Inspection |
 | FR-009-AC-17 | For each row of the result-state table other than `completed`, a stub result of that state for one engine yields the stated engine outcome in the published report, the stated disposition, and exit `3`. For the `completed` row, the engine outcome is the classification the library gives the same bytes run directly and the exit status is the one the comparison gives (`0`, `1` or `3`). | Test |
 | FR-009-AC-18 | A symlinked component in `--z3`, `--cvc5`, `--producer-execute` or the `--output` parent each exits `2` and writes no report. | Test |
-| FR-009-AC-19 | A package whose Boolean `analysis_claim` term the translation cannot lower exits `2` naming the node as `semantic_graph.nodes[N]`, with no report. | Test |
+| FR-009-AC-19 | When translation refuses an unsupported or ill-typed term or an out-of-range literal in a Boolean `analysis_claim`, the runner exits `2`, names the node as `semantic_graph.nodes[N]`, and publishes no report. AC-43 covers typed translation stops. | Test |
 | FR-009-AC-20 | For a package with analysis claims at nodes `i` and `j`, the statements the translation builds have `ClauseRef` (`source.name`, `analysis`, `1`) with clause ids `claim-i` and `claim-j` in node order, one `RequirementRef` for both, and the execution point `Handler` named `analysis`; `from_clause` accepts both. A `source.name` that `PackageId::new` refuses exits `2` naming the package name. | Test |
 | FR-009-AC-21 | Each of `filament.op.boolean.not`, `and`, `or`, `implies`, `eq` and `ne`, applied to Boolean parameters, translates to the `ExpressionKind` and operator of the Terms table, and a Boolean `Literal` to `BooleanLiteral`; a claim that is a `Reference` to an expression node translates to the body of that node. | Test |
 | FR-009-AC-22 | Two claims that reference the same Boolean `value/parameter` node `N` yield one `ValueDeclaration` named `nN` of kind `Input` and type Boolean, referenced with observation `Current`, and the lowered query holds one variable symbol for it; two distinct parameter nodes yield two declarations. | Test |

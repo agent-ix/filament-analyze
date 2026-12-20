@@ -1,5 +1,8 @@
 //! SMT-backed consistency and implication analysis for versioned requirement contracts.
 
+#[cfg(test)]
+extern crate self as filament_analyze;
+
 mod analysis;
 mod datatype_replay;
 mod hybrid_synthesis;

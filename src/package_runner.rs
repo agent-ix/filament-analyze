@@ -54,7 +54,7 @@ pub fn run_package_help() -> String {
         "  1  refuted: both solvers agree the clauses are contradictory",
         "  2  usage or input error: no report is written",
         "  3  non-conclusive: the report is written and retains both engine records",
-        "  4  publication or executor failure: no report is written, or its durability is unknown",
+        "  4  reader operation, publication, or executor failure: no report is written, or its durability is unknown",
         "",
     ]
     .join("\n")

@@ -158,6 +158,27 @@ no approval state.
 
 ## Translation of an analysis_claim to an analysis statement
 
+The translator shall decode admitted literals through Contract Model using one
+translation-local workspace owner and bounded value profile for the request.
+The profile and live storage allowance are those of
+`CheckedPackageReadLimits::bounded()` and its `storage_bound()`. Literal decoding
+and Exact decimal rendering shall borrow that same owner. The existing expression
+and traversal limits still apply. Integer range endpoints and integer expression
+literals shall use the owning Exact canonical decimal spelling for signed
+128-bit conversion. Magnitudes wider than 128 bits are refused before decimal
+rendering. The signed conversion admits `i128::MIN` and `i128::MAX` and refuses
+positive `2^127`.
+
+When decoding a literal or rendering an integer returns a typed stop, the
+translation error shall retain the stop and the graph node whose literal or
+range member was read. When the runner receives that error, it shall use the same
+exit classes and cause fields as the package-admission stop table, identifying
+the package path, `semantic_graph.nodes[N]`, and the literal-translation phase.
+The runner shall return before output preflight, capability-root creation, or
+any `producer-execute` invocation. A new destination stays absent and an existing
+destination retains its bytes. An unsupported, mismatched, or out-of-range
+literal remains a translation refusal.
+
 The analysis API takes `StatementInput::from_clause(package, requirement, clause, environment)` over a
 `ContractPackage<TypedExpression>`, and `ContractPackageV1` holds a graph of `CheckedTerm` bodies. The
 runner therefore builds, in memory, one `ContractPackage<TypedExpression>` that holds one requirement
@@ -315,7 +336,7 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
   disjoint. `selected` names exactly the clauses of the report's assertions.
 - Exit status `0` means satisfied. Exit `1` means refuted. Exit `2` means usage or input error.
   Exit `3` means a published non-conclusive differential report containing both engine records.
-  Exit `4` means a reader operation, publication, or executor failure.
+  Exit `4` means a reader operation, literal translation, publication, or executor failure.
 - Human diagnostics on stderr only.
 
 ## Behavior
@@ -441,7 +462,7 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 | FR-009-AC-10 | A unit test of the runner function, injecting a directory-sync failure after rename through the publication seam of [TC-008](../test/TC-008-library-cli-atomic.md), shows the runner maps the `published-durability-unknown` publication error to exit `4` with that state named on stderr. | Test |
 | FR-009-AC-11 | Two runs over the same package bytes, executables and stub results, whose stub timings differ, write report files that are byte-identical once every `elapsedMs` field is set to `0`, and that differ in no other field. | Test |
 | FR-009-AC-12 | After a run the package file and its directory hold no added, removed or modified entry; the only entries added to the `--output` parent directory are the published report, and during the run a capability-root directory of mode `0700` that is gone after every exit path (conclusive, non-conclusive, exit `2`, exit `4`). | Test |
-| FR-009-AC-13 | `run-package --help` lists the five required arguments (`--package`, `--z3`, `--cvc5`, `--producer-execute`, `--output`) and includes `--select`. Its exit classes `0` to `4` state the published-report guarantee for exit `3` and reader operation failures under exit `4`. The runner's library documentation describes the same exit behavior. | Inspection |
+| FR-009-AC-13 | `run-package --help` lists the five required arguments (`--package`, `--z3`, `--cvc5`, `--producer-execute`, `--output`) and includes `--select`. Its exit classes `0` to `4` state the published-report guarantee for exit `3` and reader operation and literal translation failures under exit `4`. The runner's library documentation describes the same exit behavior. | Inspection |
 | FR-009-AC-17 | For each row of the result-state table other than `completed`, a stub result of that state for one engine yields the stated engine outcome in the published report, the stated disposition, and exit `3`. For the `completed` row, the engine outcome is the classification the library gives the same bytes run directly and the exit status is the one the comparison gives (`0`, `1` or `3`). | Test |
 | FR-009-AC-18 | A symlinked component in `--z3`, `--cvc5`, `--producer-execute` or the `--output` parent each exits `2` and writes no report. | Test |
 | FR-009-AC-19 | A package whose Boolean `analysis_claim` term the translation cannot lower exits `2` naming the node as `semantic_graph.nodes[N]`, with no report. | Test |
@@ -470,6 +491,8 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 | FR-009-AC-40 | Given an injected `Stopped(Physical(Allocation))` result, the runner exits `4` and names the package path, package-admission phase, allocation failure, and exact requested bytes. It makes zero producer-execute calls, creates no capability root, publishes no fresh report, and preserves the bytes of an existing destination. | Test |
 | FR-009-AC-41 | Given an injected result for each of the other stop rows, the runner gives the row's exit and diagnostic, including the package path, package-admission phase, and every applicable field. Across the cases, evidence includes each `Needed` representation and a deadline cancellation cause. Each case makes zero producer-execute calls, creates no capability root, leaves a fresh destination absent, and preserves an existing destination's bytes. Independent `Incomplete` and `Refused` or `CatalogUnavailable` controls retain their distinct causes and exit statuses. | Test |
 | FR-009-AC-42 | A canonical V1 package produced through Contract Model is admitted by the production V1 reader with the default limits. With only the node cap lowered to one less than the observed node count, the same reader returns `Incomplete` naming the node limit during package admission. The runner maps that result to exit `2`, with zero producer-execute calls and no report. | Test |
+| FR-009-AC-43 | A constrained translation workspace produces a typed stop while reading an integer range endpoint. A cancelled translation produces a typed stop while reading an expression literal. In each case the translation error exposes the owning stop and the affected graph node. The runner returns exit `2` for the workspace limit or `4` for cancellation and names the package path, affected graph node, literal-translation phase, and actual cause. It makes zero producer-execute calls, creates no capability root, leaves a fresh destination absent, and preserves an existing destination's bytes. | Test |
+| FR-009-AC-44 | The translation of integer range endpoints and integer expression literals preserves both signed 128-bit endpoints and refuses positive `2^127` with the existing range diagnostic for each path. | Test |
 | FR-009-AC-14 | A run with the real `engineering-assurance` executable and real Z3 and cvc5 on a contract-package fixture built at test time (FR-009-AC-27) exits `0` or `1` and its report validates; the test is skipped with a stated reason when either solver or the executable is absent. | Test |
 
 ## Dependencies

@@ -400,8 +400,14 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 - When an `analysis_claim` body is a Boolean-typed term that the translation of the previous section
   cannot lower, the runner shall exit `2`, name the node as `semantic_graph.nodes[N]` on stderr and
   write no report.
-- When the destination exists, its parent directory is missing or unwritable, or publication fails
-  ahead of the atomic rename, the runner shall exit `4` and leave the destination unmodified.
+- When package admission and query translation succeed, the runner shall check for an existing
+  destination before creating the capability root.
+- When the output check finds an existing destination or a missing or unwritable parent directory
+  prevents capability-root creation, the runner shall exit `4`. A reader failure returned before
+  the output check keeps its package-admission exit status. An existing destination retains its
+  bytes in both cases.
+- When publication fails ahead of the atomic rename, the runner shall exit `4` and leave the
+  destination unmodified.
 - If publication fails with `published-durability-unknown`, the runner shall exit `4` and report that
   state on stderr.
 - The runner shall produce identical report bytes for identical package bytes, identical solver
@@ -431,7 +437,7 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 | FR-009-AC-6 | A missing package file, a file `ContractPackageWireV1::read` refuses, a package that names a dependency, a package with no `analysis_claim`, a package with a non-Boolean `analysis_claim`, and a document one byte over the 1,048,576-byte `CheckedPackageReadLimits::bounded()` limit each exit `2`, write no report and name the cause on stderr. The production reader returns `Incomplete` with the byte limit for the over-limit document, with zero producer-execute calls. A document exactly at the limit passes the reader's size check. | Test |
 | FR-009-AC-7 | An unknown, repeated or missing argument and an option without a value each exit `2` with the usage on stderr and no report. | Test |
 | FR-009-AC-8 | Each of a relative, an empty, a non-UTF-8 and an over-long path, given in turn as `--z3`, `--cvc5` and `--producer-execute`, exits `2` and writes no report. | Test |
-| FR-009-AC-9 | An existing `--output` file, a missing parent directory and an unwritable parent directory each exit `4`; an existing destination keeps its bytes. | Test |
+| FR-009-AC-9 | Given successful package admission and query translation, an existing `--output` file, a missing parent directory and an unwritable parent directory each cause exit `4` during output preflight or capability-root creation. An existing destination keeps its bytes. The reader-stop cases with an existing destination give the package-admission exit and preserve the same bytes as specified in AC-40 and AC-41. | Test |
 | FR-009-AC-10 | A unit test of the runner function, injecting a directory-sync failure after rename through the publication seam of [TC-008](../test/TC-008-library-cli-atomic.md), shows the runner maps the `published-durability-unknown` publication error to exit `4` with that state named on stderr. | Test |
 | FR-009-AC-11 | Two runs over the same package bytes, executables and stub results, whose stub timings differ, write report files that are byte-identical once every `elapsedMs` field is set to `0`, and that differ in no other field. | Test |
 | FR-009-AC-12 | After a run the package file and its directory hold no added, removed or modified entry; the only entries added to the `--output` parent directory are the published report, and during the run a capability-root directory of mode `0700` that is gone after every exit path (conclusive, non-conclusive, exit `2`, exit `4`). | Test |
@@ -480,12 +486,15 @@ production reader return that outcome.
 
 ### Gaps
 
-The following gaps were measured against the current code. They are preconditions of an implementing
-change, and none is closed by invented behaviour here.
+The following notes describe implementation gaps and integration boundaries. Live FSL-source
+qualification belongs to the separate differential integration in item 1.
 
-1. Live FSL-source-to-report qualification requires an FSL producer to emit `analysis_claim`
-   in a checked package that Contract Model can lower. The published native FSL path emits
-   declared claim families. The producer output needed by this integration is pending.
+1. The current direct path selects `analysis_claim` from packages lowered by Contract Model.
+   The published native FSL path emits declared claim families, so live FSL-source evidence for the
+   direct path is pending. The separate differential integration requires a reviewed adapter for
+   supported native claim families that preserves exact selected identities, original source regions,
+   and clause semantics. The adapter must surface unsupported families explicitly. Live qualification
+   for that integration requires a published differential report with both engine records.
 2. The analysis API takes `StatementInput` built from `ContractPackage<TypedExpression>` and a
    `DeclarationEnvironment`, and `ContractPackageV1` holds a semantic graph of checked terms. Selection
    of the analysable clauses and the translation of an `analysis_claim` body into a statement are

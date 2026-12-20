@@ -14,16 +14,16 @@ use std::{
 
 use filament_contract_model::{
     BooleanOperator, BoundedDomainForm, CheckedJson, CheckedLiteralValue, CheckedNodeId,
-    CheckedNodeKind, CheckedSemanticNodeV2, CheckedTerm, ClaimForm, Clause, ClauseId, ClauseKind,
-    CollectionType, ComparisonOperator, CompositeTypeForm, ContractPackage, ContractPackageV1,
-    DeclarationEnvironment, Diagnostic, EnumDeclaration, EnumVariantDeclaration, ExecutionPoint,
-    ExecutionPointName, Expression, ExpressionForm, ExpressionKind, IntegerDomain, IntegerType,
-    NumericOperator, OverflowPolicy, PackageId, QuantifierDomain, QuantifierKind,
-    RecordDeclaration, RecordFieldDeclaration, Requirement, RequirementId, RequirementRef,
-    RequirementRevision, ScalarTypeForm, SchemaVersion, SourceDocumentId, SourceIdentity,
-    SourceLocation, SourceRevision, SourceSpan, StateObservation, SymbolName, TypeDeclaration,
-    TypedExpression, ValueDeclaration, ValueDeclarationKind, ValueForm, ValueType,
-    MAX_EXPRESSION_NODES,
+    CheckedNodeKind, CheckedPackageReadLimits, CheckedSemanticNodeV2, CheckedTerm, ClaimForm,
+    Clause, ClauseId, ClauseKind, CollectionType, ComparisonOperator, CompositeTypeForm,
+    ContractPackage, ContractPackageV1, DeclarationEnvironment, Diagnostic, EnumDeclaration,
+    EnumVariantDeclaration, ExecutionPoint, ExecutionPointName, Expression, ExpressionForm,
+    ExpressionKind, IntegerDomain, IntegerType, NativeJoinBudget, NumericOperator, OverflowPolicy,
+    PackageId, QuantifierDomain, QuantifierKind, RecordDeclaration, RecordFieldDeclaration,
+    Requirement, RequirementId, RequirementRef, RequirementRevision, ScalarTypeForm, SchemaVersion,
+    SourceDocumentId, SourceIdentity, SourceLocation, SourceRevision, SourceSpan, StateObservation,
+    Stop, SymbolName, TypeDeclaration, TypedExpression, ValueDeclaration, ValueDeclarationKind,
+    ValueForm, ValueType, MAX_EXPRESSION_NODES,
 };
 
 use ix_trace_rs::implements;
@@ -104,6 +104,7 @@ pub struct TranslationError {
     clause: Option<String>,
     path: String,
     message: String,
+    literal_stop: Option<Stop>,
 }
 
 impl TranslationError {
@@ -114,6 +115,7 @@ impl TranslationError {
             clause: None,
             path: format!("semantic_graph.nodes[{node}]"),
             message: message.into(),
+            literal_stop: None,
         }
     }
 
@@ -124,6 +126,7 @@ impl TranslationError {
             clause: Some(clause_name(node)),
             path: path.into(),
             message: message.into(),
+            literal_stop: None,
         }
     }
 
@@ -138,7 +141,14 @@ impl TranslationError {
             clause: None,
             path: path.into(),
             message: message.into(),
+            literal_stop: None,
         }
+    }
+
+    fn stopped_literal(node: usize, stop: Stop) -> Self {
+        let mut error = cannot_lower(node, format!("literal translation stopped: {stop:?}"));
+        error.literal_stop = Some(stop);
+        error
     }
 
     /// The stable failure code.
@@ -165,6 +175,11 @@ impl TranslationError {
     /// The human-readable cause.
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// The owning typed stop, when literal decoding or decimal rendering stopped.
+    pub const fn literal_stop(&self) -> Option<&Stop> {
+        self.literal_stop.as_ref()
     }
 }
 
@@ -278,6 +293,18 @@ pub fn translate_analysis_claims_for_request(
     selected_claims: Option<&BTreeSet<usize>>,
     requested: RunPackageRequest,
 ) -> Result<AnalysisTranslation, TranslationError> {
+    let limits = CheckedPackageReadLimits::bounded();
+    let literal_budget = NativeJoinBudget::new(limits.work, limits.storage_bound());
+    translate_with_literal_budget(package, selected_claims, requested, &literal_budget)
+}
+
+#[implements("FR-009-AC-43", "FR-009-AC-44")]
+pub(crate) fn translate_with_literal_budget(
+    package: &ContractPackageV1,
+    selected_claims: Option<&BTreeSet<usize>>,
+    requested: RunPackageRequest,
+    literal_budget: &NativeJoinBudget,
+) -> Result<AnalysisTranslation, TranslationError> {
     let claims = analysis_claim_indices(package);
     if claims.is_empty() {
         return Err(TranslationError::general(
@@ -366,6 +393,7 @@ pub fn translate_analysis_claims_for_request(
 
     let mut walker = Walker {
         spans: &spans,
+        literal_budget,
         types: BTreeMap::new(),
         declaring: BTreeSet::new(),
         nodes,
@@ -630,6 +658,7 @@ impl SpanSource<'_> {
 /// The recursive translation of one claim at a time.
 struct Walker<'a> {
     spans: &'a SpanSource<'a>,
+    literal_budget: &'a NativeJoinBudget,
     /// The enum and record declarations of the types reached, by type node, in node order.
     types: BTreeMap<usize, TypeDeclaration>,
     /// Record type nodes whose fields are being declared, to refuse a cycle.
@@ -1017,34 +1046,63 @@ impl<'a> Walker<'a> {
         node: usize,
     ) -> Result<(i128, i128), TranslationError> {
         let bad = || cannot_lower(node, "the integer_range bounds are not 128-bit integers");
-        let body = self.lookup(id).and_then(|index| self.terms[index]);
+        let range_node = self.lookup(id).ok_or_else(bad)?;
         let Some(CheckedTerm::Aggregate {
             members,
             temporal_profile: None,
-        }) = body
+        }) = self.terms[range_node]
         else {
             return Err(bad());
         };
-        let bound = |name: &str| -> Option<i128> {
-            members.iter().find_map(|member| {
+        let bound = |name: &str| -> Result<i128, TranslationError> {
+            for member in members {
                 let CheckedTerm::Binding {
                     name: found,
                     binder: None,
                     value,
                 } = member
                 else {
-                    return None;
+                    continue;
                 };
                 if found.as_ref() != name {
-                    return None;
+                    continue;
                 }
-                match value.literal_read()?.value {
-                    CheckedLiteralValue::Integer(number) => number.to_string().parse().ok(),
-                    _ => None,
+                if let Some(literal) = self.read_literal(value, range_node)? {
+                    if let Some(integer) = self.signed_integer(literal, range_node)? {
+                        return Ok(integer);
+                    }
                 }
-            })
+            }
+            Err(bad())
         };
-        bound("min").zip(bound("max")).ok_or_else(bad)
+        Ok((bound("min")?, bound("max")?))
+    }
+
+    fn read_literal<'term>(
+        &self,
+        term: &'term CheckedTerm,
+        node: usize,
+    ) -> Result<Option<CheckedLiteralValue<'term>>, TranslationError> {
+        term.literal_read(self.literal_budget.bounds(), self.literal_budget.storage())
+            .map(|read| read.map(|read| read.value))
+            .map_err(|stop| TranslationError::stopped_literal(node, stop))
+    }
+
+    fn signed_integer(
+        &self,
+        literal: CheckedLiteralValue<'_>,
+        node: usize,
+    ) -> Result<Option<i128>, TranslationError> {
+        let CheckedLiteralValue::Integer(number) = literal else {
+            return Ok(None);
+        };
+        if number.magnitude_bits() > u64::from(i128::BITS) {
+            return Ok(None);
+        }
+        let decimal = number
+            .to_decimal_text(self.literal_budget.bounds(), self.literal_budget.storage())
+            .map_err(|stop| TranslationError::stopped_literal(node, stop))?;
+        Ok(decimal.as_str().parse().ok())
     }
 
     /// Translates `term`, a term of the body of `node`, at tree depth `depth`, where a term of
@@ -1159,19 +1217,18 @@ impl<'a> Walker<'a> {
     ) -> Result<Expression, TranslationError> {
         match term {
             CheckedTerm::Literal { type_id, .. } => {
-                let kind = match (term.literal_read().map(|read| read.value), want) {
+                let kind = match (self.read_literal(term, node)?, want) {
                     (Some(CheckedLiteralValue::Boolean(value)), Class::Boolean)
                         if self.is_boolean_type(type_id) =>
                     {
                         ExpressionKind::BooleanLiteral { value }
                     }
-                    (Some(CheckedLiteralValue::Integer(number)), Class::Integer)
+                    (Some(literal @ CheckedLiteralValue::Integer(_)), Class::Integer)
                         if self.class_of_type(type_id) == Some(Class::Integer) =>
                     {
-                        let value = number
-                            .to_string()
-                            .parse::<i128>()
-                            .map_err(|_| cannot_lower(node, "the literal exceeds 128 bits"))?;
+                        let value = self
+                            .signed_integer(literal, node)?
+                            .ok_or_else(|| cannot_lower(node, "the literal exceeds 128 bits"))?;
                         ExpressionKind::IntegerLiteral {
                             value,
                             value_type: self.integer_type(type_id, node)?,

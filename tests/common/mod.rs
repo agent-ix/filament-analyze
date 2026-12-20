@@ -161,16 +161,16 @@ impl Document {
     }
 
     /// An `integer_range` type node over `[min, max]`, created once under `label`.
-    pub fn range_between(&mut self, label: &str, min: i64, max: i64) -> String {
+    pub fn range_between(&mut self, label: &str, min: impl ToString, max: impl ToString) -> String {
         let label = format!("bounded_domain/{label}");
         if self.nodes.iter().any(|node| node["node_id"] == id(&label)) {
             return label;
         }
-        let bound = |name: &str, value: i64| {
+        let bound = |name: &str, value: String| {
             json!({"term": "binding", "name": name,
-                "value": literal("scalar_type/integer", "integer", json!(value.to_string()))})
+                "value": literal("scalar_type/integer", "integer", json!(value))})
         };
-        let body = json!({"term": "aggregate", "members": [bound("min", min), bound("max", max)]});
+        let body = json!({"term": "aggregate", "members": [bound("min", min.to_string()), bound("max", max.to_string())]});
         self.node(
             &label,
             "bounded_domain",
@@ -184,7 +184,7 @@ impl Document {
     }
 
     /// An integer literal of the type node `ty`.
-    pub fn int_literal(&mut self, ty: &str, value: i64) -> String {
+    pub fn int_literal(&mut self, ty: &str, value: impl ToString) -> String {
         let label = self.fresh("value/literal");
         let body = literal(ty, "integer", json!(value.to_string()));
         self.node(&label, "value", "expression", "literal", ty, &[], body);

@@ -28,9 +28,9 @@ use crate::{
     render_differential_report_with_selection, render_differential_summary,
     solver_record_from_evidence, translate_analysis_claims_for_request,
     validate_differential_report_with_selection, version_request, version_text, AdapterLimits,
-    AnalysisStatus, ClaimSelectionReport, DifferentialDisposition, ProducerExecutionRequest,
-    ProducerExecutionResult, QueryBundle, SolverConfig, SolverEngine, SolverRecord,
-    MAX_SOLVER_PATH_BYTES, MAX_SOLVER_WALL_TIME_MS,
+    AnalysisStatus, AnalysisTranslation, ClaimSelectionReport, DifferentialDisposition,
+    ProducerExecutionRequest, ProducerExecutionResult, QueryBundle, SolverConfig, SolverEngine,
+    SolverRecord, TranslationError, MAX_SOLVER_PATH_BYTES, MAX_SOLVER_WALL_TIME_MS,
 };
 
 /// The staged query file inside the capability root.
@@ -48,18 +48,27 @@ static ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 ///
 /// # Errors
 ///
-/// Returns the exit status and diagnostic of a usage, input, reader operation, executor, or
-/// publication failure. A publication that fails with `published-durability-unknown` leaves
-/// the renamed report in place. Other failures write no report.
+/// Returns the exit status and diagnostic of a usage, input, reader operation, literal
+/// translation, executor, or publication failure. A publication that fails with
+/// `published-durability-unknown` leaves the renamed report in place. Other failures write no report.
 #[implements("FR-009-AC-13", "FR-009-AC-40", "FR-009-AC-41")]
 pub fn run_package(arguments: &RunPackageArguments) -> Result<u8, RunnerError> {
-    run_package_with_reader(arguments, read_contract_package, run_engine)
+    run_package_with(
+        arguments,
+        read_contract_package,
+        translate_analysis_claims_for_request,
+        run_engine,
+    )
 }
 
-/// The shared runner path with an injectable package reader for deterministic failure tests.
-fn run_package_with_reader(
+fn run_package_with(
     arguments: &RunPackageArguments,
     read_package: impl Fn(&[u8], CheckedPackageReadLimits) -> ContractPackageReadResult,
+    translate: impl Fn(
+        &ContractPackageV1,
+        Option<&BTreeSet<usize>>,
+        RunPackageRequest,
+    ) -> Result<AnalysisTranslation, TranslationError>,
     run_engine: impl Fn(&Path, &Path, &QueryBundle, &SolverConfig) -> Result<SolverRecord, RunnerError>,
 ) -> Result<u8, RunnerError> {
     let producer = checked_executable(&arguments.producer_execute, "--producer-execute")?;
@@ -81,6 +90,7 @@ fn run_package_with_reader(
         arguments.select.as_deref(),
         arguments.request,
         read_package,
+        translate,
     )?;
 
     if fs::symlink_metadata(&output).is_ok() {
@@ -197,12 +207,17 @@ struct ClaimSelectionSpan {
 }
 
 /// Read and admit the package, apply any source selection, translate it and lower the request.
-#[implements("FR-009-AC-40", "FR-009-AC-41", "FR-009-AC-42")]
+#[implements("FR-009-AC-40", "FR-009-AC-41", "FR-009-AC-42", "FR-009-AC-43")]
 fn read_query(
     package: &Path,
     selection_path: Option<&Path>,
     requested: RunPackageRequest,
     read_package: impl Fn(&[u8], CheckedPackageReadLimits) -> ContractPackageReadResult,
+    translate: impl Fn(
+        &ContractPackageV1,
+        Option<&BTreeSet<usize>>,
+        RunPackageRequest,
+    ) -> Result<AnalysisTranslation, TranslationError>,
 ) -> Result<(QueryBundle, Option<ClaimSelectionReport>), RunnerError> {
     let unreadable = |error: &dyn fmt::Display| {
         RunnerError::usage(format!("--package {}: {error}", package.display()))
@@ -216,7 +231,9 @@ fn read_query(
         .and_then(|file| file.take(MAX_PACKAGE_READ_BYTES).read_to_end(&mut bytes))
         .map_err(|error| unreadable(&error))?;
     let admitted = match read_package(&bytes, CheckedPackageReadLimits::bounded()) {
-        ContractPackageReadResult::Stopped(stop) => return Err(reader_stop(package, stop)),
+        ContractPackageReadResult::Stopped(stop) => {
+            return Err(stop_failure(package, StopLocation::Admission, &stop));
+        }
         ContractPackageReadResult::Admitted(admitted) => admitted,
         ContractPackageReadResult::Refused(refusal) => {
             return Err(unreadable(&format!("the package is refused: {refusal}")));
@@ -236,8 +253,17 @@ fn read_query(
         .map(|path| read_claim_selection(path, &admitted))
         .transpose()?;
     let selected_indices = selected.as_ref().map(|(indices, _)| indices);
-    let translation = translate_analysis_claims_for_request(&admitted, selected_indices, requested)
-        .map_err(|error| RunnerError::usage(format!("--package: {error}")))?;
+    let translation =
+        translate(&admitted, selected_indices, requested).map_err(|error| {
+            match error.literal_stop() {
+                Some(stop) => stop_failure(
+                    package,
+                    StopLocation::LiteralTranslation(error.path()),
+                    stop,
+                ),
+                None => RunnerError::usage(format!("--package: {error}")),
+            }
+        })?;
     let query = lower_analysis_request(translation.request()).map_err(|errors| {
         let cause = errors.first().map_or_else(
             || "the request is refused".to_owned(),
@@ -268,8 +294,17 @@ fn read_contract_package(
     ContractPackageWireV1::read(bytes, limits, &Default::default())
 }
 
-#[implements("FR-009-AC-40", "FR-009-AC-41")]
-fn reader_stop(package: &Path, stop: Stop) -> RunnerError {
+enum StopLocation<'a> {
+    Admission,
+    LiteralTranslation(&'a str),
+}
+
+#[implements("FR-009-AC-40", "FR-009-AC-41", "FR-009-AC-43")]
+fn stop_failure(package: &Path, location: StopLocation<'_>, stop: &Stop) -> RunnerError {
+    let operation = match location {
+        StopLocation::Admission => "reader",
+        StopLocation::LiteralTranslation(_) => "translation",
+    };
     let (error, detail): (fn(String) -> RunnerError, String) = match stop {
         Stop::ValueLimit {
             limit,
@@ -291,7 +326,7 @@ fn reader_stop(package: &Path, stop: Stop) -> RunnerError {
                 RunnerError::usage,
                 format!(
                     "input value limit {dimension} ({unit}), configured bound {bound}, needed {}",
-                    needed_amount(needed),
+                    needed_amount(*needed),
                 ),
             )
         }
@@ -302,13 +337,13 @@ fn reader_stop(package: &Path, stop: Stop) -> RunnerError {
         }) => (
             RunnerError::usage,
             format!(
-                "reader storage limit {class:?}, configured bound {bound} live bytes, requested {}",
-                needed_amount(requested),
+                "{operation} storage limit {class:?}, configured bound {bound} live bytes, requested {}",
+                needed_amount(*requested),
             ),
         ),
         Stop::Cancelled { cause } => (
             RunnerError::failure,
-            format!("reader operation cancelled: {cause:?}"),
+            format!("{operation} operation cancelled: {cause:?}"),
         ),
         Stop::Physical(PhysicalStop::Allocation { requested_bytes }) => (
             RunnerError::failure,
@@ -318,16 +353,20 @@ fn reader_stop(package: &Path, stop: Stop) -> RunnerError {
             RunnerError::failure,
             format!(
                 "host capacity failure, requested layout in bytes: {}",
-                needed_amount(requested)
+                needed_amount(*requested)
             ),
         ),
         Stop::Semantic(cause) => (
             RunnerError::failure,
-            format!("unexpected reader stop: {cause:?}"),
+            format!("unexpected {operation} stop: {cause:?}"),
         ),
     };
+    let context = match location {
+        StopLocation::Admission => "package admission".to_owned(),
+        StopLocation::LiteralTranslation(path) => format!("literal translation at {path}"),
+    };
     error(format!(
-        "--package {}: package admission: {detail}",
+        "--package {}: {context}: {detail}",
         package.display()
     ))
 }
@@ -693,12 +732,16 @@ mod package_fixture;
 mod tests {
     use super::super::{RunPackageArguments, RunPackageRequest, EXIT_FAILURE, EXIT_USAGE};
     use super::{
-        collect_claim_references, package_fixture::Document, read_bounded_reader,
-        read_contract_package, record_reached_node, run_package_with_reader,
+        collect_claim_references,
+        package_fixture::{index, Document},
+        read_bounded_reader, read_contract_package, record_reached_node, run_package_with,
+    };
+    use crate::{
+        package_translation::translate_with_literal_budget, translate_analysis_claims_for_request,
     };
     use filament_contract_model::{
         CheckedNodeId, CheckedPackageLimit, CheckedPackageReadLimits, CheckedTerm,
-        ContractPackageReadResult, Needed, PhysicalStop, Stop,
+        ContractPackageReadResult, NativeJoinBudget, Needed, PhysicalStop, Stop,
     };
     use filament_exact::{CancelCause, LimitKind, SemanticStop, StorageClass};
     use ix_trace_rs::trace;
@@ -811,9 +854,10 @@ mod tests {
         ];
         for (stop, exit, detail) in cases {
             let run = || {
-                run_package_with_reader(
+                run_package_with(
                     &arguments,
                     |_, _| ContractPackageReadResult::Stopped(stop.clone()),
+                    translate_analysis_claims_for_request,
                     |_, _, _, _| panic!("reader stop reached producer-execute"),
                 )
                 .expect_err("package admission stop")
@@ -867,7 +911,7 @@ mod tests {
         assert!(node_count > 1);
         let directory = TestDirectory::new();
         let arguments = directory.runner_arguments(&bytes);
-        let error = run_package_with_reader(
+        let error = run_package_with(
             &arguments,
             |bytes, mut limits| {
                 limits.nodes = node_count - 1;
@@ -879,6 +923,7 @@ mod tests {
                 assert_eq!(incomplete.limit, limits.nodes);
                 result
             },
+            translate_analysis_claims_for_request,
             |_, _, _, _| panic!("incomplete admission reached producer-execute"),
         )
         .expect_err("node limit must fail admission");
@@ -895,12 +940,132 @@ mod tests {
     fn production_reader_refusal_remains_an_input_error() {
         let directory = TestDirectory::new();
         let arguments = directory.runner_arguments(b"invalid package");
-        let error = run_package_with_reader(&arguments, read_contract_package, |_, _, _, _| {
-            panic!("refused admission reached producer-execute")
-        })
+        let error = run_package_with(
+            &arguments,
+            read_contract_package,
+            translate_analysis_claims_for_request,
+            |_, _, _, _| panic!("refused admission reached producer-execute"),
+        )
         .expect_err("invalid package must be refused");
         assert_eq!(error.class(), EXIT_USAGE);
         assert!(error.message().contains("the package is refused"));
         assert!(!arguments.output.exists());
+    }
+
+    #[trace("FR-009-AC-43")]
+    #[test]
+    fn literal_translation_workspace_stop_names_the_range_node() {
+        let mut document = Document::new();
+        let range = document.range_between("limited", i128::MIN, i128::MAX);
+        let parameter = document.parameter_of(&range);
+        let compare = document.int_op(
+            "filament.op.integer.le",
+            &[&parameter, &parameter],
+            "scalar_type/boolean",
+        );
+        let claim = document.claim(&compare);
+        let limits = CheckedPackageReadLimits::bounded();
+        assert_literal_translation_stop(
+            &document.bytes(&[&claim]),
+            &range,
+            &NativeJoinBudget::new(limits.work, 0),
+            EXIT_USAGE,
+            |stop| {
+                assert!(
+                    matches!(
+                        stop,
+                        Stop::Physical(PhysicalStop::WorkspaceLimit {
+                            class: StorageClass::Workspace,
+                            bound: 0,
+                            ..
+                        })
+                    ),
+                    "{stop:?}"
+                )
+            },
+            "translation storage limit Workspace, configured bound 0 live bytes, requested",
+        );
+    }
+
+    #[trace("FR-009-AC-43")]
+    #[test]
+    fn cancelled_expression_literal_preserves_the_deadline_cause() {
+        let mut document = Document::new();
+        let literal = document.literal(true);
+        let claim = document.claim(&literal);
+        let limits = CheckedPackageReadLimits::bounded();
+        let budget = NativeJoinBudget::new(limits.work, limits.storage_bound());
+        budget.bounds().cancel().cancel(CancelCause::Deadline);
+        assert_literal_translation_stop(
+            &document.bytes(&[&claim]),
+            &literal,
+            &budget,
+            EXIT_FAILURE,
+            |stop| {
+                assert_eq!(
+                    stop,
+                    &Stop::Cancelled {
+                        cause: CancelCause::Deadline
+                    }
+                )
+            },
+            "translation operation cancelled: Deadline",
+        );
+    }
+
+    fn assert_literal_translation_stop(
+        bytes: &[u8],
+        label: &str,
+        budget: &NativeJoinBudget,
+        exit: u8,
+        check_stop: impl Fn(&Stop),
+        detail: &str,
+    ) {
+        let directory = TestDirectory::new();
+        let arguments = directory.runner_arguments(bytes);
+        let run = || {
+            run_package_with(
+                &arguments,
+                read_contract_package,
+                |package, selected, requested| {
+                    let node = index(package, label);
+                    let error = translate_with_literal_budget(package, selected, requested, budget)
+                        .expect_err("literal translation should stop");
+                    check_stop(error.literal_stop().expect("owning literal stop"));
+                    assert_eq!(error.node(), Some(node));
+                    Err(error)
+                },
+                |_, _, _, _| panic!("literal translation stop reached producer-execute"),
+            )
+            .expect_err("literal translation must fail the runner")
+        };
+
+        let expected = format!(
+            "--package {}: literal translation at semantic_graph.nodes[",
+            arguments.package.display()
+        );
+        let first = run();
+        assert_eq!(first.class(), exit);
+        assert!(first.message().starts_with(&expected), "{first:?}");
+        assert!(first.message().contains(detail), "{first:?}");
+        assert!(!arguments.output.exists());
+        assert_eq!(
+            fs::read_dir(directory.path())
+                .expect("temporary files")
+                .count(),
+            2
+        );
+        fs::write(&arguments.output, b"previous report").expect("existing destination");
+        assert_eq!(run(), first);
+        assert_eq!(
+            fs::read(&arguments.output).expect("previous report"),
+            b"previous report"
+        );
+        assert_eq!(
+            fs::read_dir(directory.path())
+                .expect("temporary files")
+                .count(),
+            3
+        );
     }
 }

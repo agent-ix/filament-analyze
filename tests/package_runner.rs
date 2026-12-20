@@ -2655,7 +2655,15 @@ fn through_both(fixture: &Fixture) -> Corpus {
 fn valid_report(corpus: &Corpus) -> Value {
     let bytes = corpus.report.as_ref().expect("a report was published");
     validate_report_document(bytes).expect("valid report");
-    serde_json::from_slice(bytes).expect("report json")
+    let report: Value = serde_json::from_slice(bytes).expect("report json");
+    let version = Command::new(BINARY)
+        .arg("--version")
+        .output()
+        .expect("candidate tool version");
+    assert!(version.status.success());
+    let version = std::str::from_utf8(&version.stdout).expect("tool version text");
+    assert_eq!(report["producer"]["version"], version.trim_end());
+    report
 }
 
 /// A case that is not conclusive: both engine records retained, the stated disposition and

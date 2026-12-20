@@ -104,7 +104,7 @@ pub struct TranslationError {
     clause: Option<String>,
     path: String,
     message: String,
-    literal_stop: Option<Stop>,
+    literal_stop: Option<Box<Stop>>,
 }
 
 impl TranslationError {
@@ -147,7 +147,7 @@ impl TranslationError {
 
     fn stopped_literal(node: usize, stop: Stop) -> Self {
         let mut error = cannot_lower(node, format!("literal translation stopped: {stop:?}"));
-        error.literal_stop = Some(stop);
+        error.literal_stop = Some(Box::new(stop));
         error
     }
 
@@ -178,8 +178,8 @@ impl TranslationError {
     }
 
     /// The owning typed stop, when literal decoding or decimal rendering stopped.
-    pub const fn literal_stop(&self) -> Option<&Stop> {
-        self.literal_stop.as_ref()
+    pub fn literal_stop(&self) -> Option<&Stop> {
+        self.literal_stop.as_deref()
     }
 }
 

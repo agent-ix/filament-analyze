@@ -63,6 +63,54 @@ fn operands(expression: &Expression) -> (&Expression, &Expression) {
     }
 }
 
+#[trace("FR-009-AC-44")]
+#[test]
+fn integer_literal_and_range_translation_preserves_signed_128_bit_boundaries() {
+    const INTEGER: &str = "scalar_type/integer";
+    const LE: &str = "filament.op.integer.le";
+    const TOO_LARGE: &str = "170141183460469231731687303715884105728";
+
+    let mut document = Document::new();
+    let range = document.range_between("wide", i128::MIN, i128::MAX);
+    let min = document.int_literal(&range, i128::MIN);
+    let max = document.int_literal(&range, i128::MAX);
+    let compare = document.int_op(LE, &[&min, &max], BOOLEAN);
+    let claim = document.claim(&compare);
+    let (_, translation) = translate(&document, &[&claim]);
+    let (left, right) = operands(expression(&translation, 0));
+    for (literal, expected) in [(left, i128::MIN), (right, i128::MAX)] {
+        let ExpressionKind::IntegerLiteral { value, value_type } = literal.kind() else {
+            panic!("expected integer literal, got {:?}", literal.kind());
+        };
+        assert_eq!(*value, expected);
+        assert_eq!(value_type.minimum(), i128::MIN);
+        assert_eq!(value_type.maximum(), i128::MAX);
+    }
+
+    let mut document = Document::new();
+    let out_of_range = document.int_literal(INTEGER, TOO_LARGE);
+    let valid = document.int_literal(INTEGER, 0);
+    let compare = document.int_op(LE, &[&out_of_range, &valid], BOOLEAN);
+    let claim = document.claim(&compare);
+    let (package, error) = refusal(&document, &[&claim]);
+    assert_refused_at(&package, &error, &out_of_range);
+    assert_eq!(error.message(), "the literal exceeds 128 bits");
+    assert_eq!(error.literal_stop(), None);
+
+    let mut document = Document::new();
+    let range = document.range_between("too-wide", 0, TOO_LARGE);
+    let parameter = document.parameter_of(&range);
+    let compare = document.int_op(LE, &[&parameter, &parameter], BOOLEAN);
+    let claim = document.claim(&compare);
+    let (_, error) = refusal(&document, &[&claim]);
+    assert_eq!(error.kind(), TranslationErrorKind::CannotLower);
+    assert_eq!(
+        error.message(),
+        "the integer_range bounds are not 128-bit integers"
+    );
+    assert_eq!(error.literal_stop(), None);
+}
+
 #[trace("FR-012-AC-4")]
 #[test]
 fn each_integer_operation_translates_to_its_expression_kind() {

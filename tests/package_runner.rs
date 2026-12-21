@@ -1451,11 +1451,20 @@ fn a_document_at_the_limit_is_not_refused_for_size() {
     assert!(!run.stderr.contains("read limit"), "{}", run.stderr);
     // The reader got past the size check and refused the padding as non-canonical.
     assert!(run.stderr.contains("NoncanonicalWire"), "{}", run.stderr);
+    assert!(fixture.requests().is_empty());
+    fixture.assert_no_report();
     padded.push(b' ');
     let fixture = Fixture::new(&padded);
     let run = fixture.run();
     assert_eq!(run.code, Some(2), "{}", run.stderr);
-    assert!(run.stderr.contains("read limit"), "{}", run.stderr);
+    assert!(
+        run.stderr
+            .contains("read limit: CheckedPackageIncomplete { limit_kind: Bytes, limit: 1048576,"),
+        "{}",
+        run.stderr
+    );
+    assert!(fixture.requests().is_empty());
+    fixture.assert_no_report();
 }
 
 #[trace("FR-009-AC-7")]
@@ -2655,7 +2664,15 @@ fn through_both(fixture: &Fixture) -> Corpus {
 fn valid_report(corpus: &Corpus) -> Value {
     let bytes = corpus.report.as_ref().expect("a report was published");
     validate_report_document(bytes).expect("valid report");
-    serde_json::from_slice(bytes).expect("report json")
+    let report: Value = serde_json::from_slice(bytes).expect("report json");
+    let version = Command::new(BINARY)
+        .arg("--version")
+        .output()
+        .expect("candidate tool version");
+    assert!(version.status.success());
+    let version = std::str::from_utf8(&version.stdout).expect("tool version text");
+    assert_eq!(report["producer"]["version"], version.trim_end());
+    report
 }
 
 /// A case that is not conclusive: both engine records retained, the stated disposition and

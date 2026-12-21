@@ -1018,12 +1018,15 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
     use std::{path::PathBuf, process::Command};
 
+    #[cfg(target_os = "linux")]
     use ix_trace_rs::trace;
 
     use super::*;
 
+    #[cfg(target_os = "linux")]
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     enum InjectedFault {
         Create,
@@ -1033,6 +1036,7 @@ mod tests {
         DirectorySync,
     }
 
+    #[cfg(target_os = "linux")]
     #[derive(Default)]
     struct FakePublicationIo {
         fault: Option<InjectedFault>,
@@ -1044,6 +1048,7 @@ mod tests {
         synced_parent: Option<PathBuf>,
     }
 
+    #[cfg(target_os = "linux")]
     impl FakePublicationIo {
         fn with_fault(fault: InjectedFault, destination: Option<Vec<u8>>) -> Self {
             Self {
@@ -1062,6 +1067,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     impl PublicationIo for FakePublicationIo {
         fn create_staging(&mut self, _path: &Path) -> io::Result<()> {
             self.fault(InjectedFault::Create)?;
@@ -1201,6 +1207,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn invalid_publication_destination_fails_before_write() {
         assert_eq!(
@@ -1212,6 +1219,7 @@ mod tests {
     }
 
     /// TC-008: every recoverable pre-rename fault preserves the destination and removes staging.
+    #[cfg(target_os = "linux")]
     #[test]
     fn publication_pre_rename_faults_are_atomic_and_clean() {
         let existing = b"developer-owned".to_vec();
@@ -1234,6 +1242,7 @@ mod tests {
     }
 
     /// TC-008: a cleanup failure is never hidden behind the primary publication failure.
+    #[cfg(target_os = "linux")]
     #[test]
     fn publication_cleanup_failure_is_explicit() {
         let mut publication =
@@ -1250,6 +1259,7 @@ mod tests {
     }
 
     /// TC-008: after atomic rename, a directory-sync error reports a complete but uncertain result.
+    #[cfg(target_os = "linux")]
     #[test]
     fn publication_directory_sync_failure_reports_post_rename_state() {
         let mut publication = FakePublicationIo::with_fault(InjectedFault::DirectorySync, None);
@@ -1265,6 +1275,7 @@ mod tests {
     /// FR-009-AC-10: the runner's publication step, given a post-rename directory-sync failure
     /// through the TC-008 seam, exits `4` and its stderr message names
     /// `published-durability-unknown`.
+    #[cfg(target_os = "linux")]
     #[test]
     #[trace("FR-009-AC-10")]
     fn runner_maps_published_durability_unknown_to_exit_four() {
@@ -1284,6 +1295,7 @@ mod tests {
     }
 
     /// TC-008: an unknown stale staging path is never deleted or mistaken for this attempt's file.
+    #[cfg(target_os = "linux")]
     #[test]
     fn publication_refuses_stale_staging_without_claiming_ownership() {
         let mut publication = FakePublicationIo {
@@ -1299,6 +1311,7 @@ mod tests {
     }
 
     /// TC-008: success is not reported until the parent directory has been synchronized.
+    #[cfg(target_os = "linux")]
     #[test]
     fn publication_success_syncs_complete_bytes_and_parent() {
         let mut publication = FakePublicationIo::default();
@@ -1310,6 +1323,7 @@ mod tests {
         assert_eq!(publication.synced_parent, Some(PathBuf::from(".")));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn publication_termination_helper() {
         let Some(destination) = std::env::var_os("FILAMENT_ANALYZE_TEST_PUBLICATION_DESTINATION")
@@ -1322,6 +1336,7 @@ mod tests {
     }
 
     /// TC-008: abrupt termination never exposes partial destination bytes; each residue is explicit.
+    #[cfg(target_os = "linux")]
     #[test]
     fn publication_process_termination_boundaries_have_defined_state() {
         let root = std::env::temp_dir().join(format!(

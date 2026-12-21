@@ -29,11 +29,29 @@ FSL source (in fences of spec documents or in standalone files) is parsed and ch
 The runner input `--package FILE` is that `filament.contract-package/v1` document. The runner reads it
 with `ContractPackageWireV1::read(bytes, limits, dependencies)` of `filament-contract-model`, with
 `limits = CheckedPackageReadLimits::bounded()` (1,048,576 canonical bytes, 10,000 nodes) and
-`dependencies` empty. The reader returns `HostAllocationFailed`, `Admitted`, `Refused`, `Incomplete` or
-`CatalogUnavailable`: `Admitted` proceeds, `Refused` and `Incomplete` exit `2` naming the refusal or
-the exhausted limit, `HostAllocationFailed` exits `4` naming the failed host allocation, and
-`CatalogUnavailable` exits `4` because it is a reader and catalog skew, not a verdict on the input. A
-package that names dependencies is refused by the empty dependency map and exits `2`.
+`dependencies` empty. When the reader returns `Admitted`, the runner proceeds. When the reader
+returns `Refused` or `Incomplete`, the runner shall exit `2` and name the refusal or exhausted
+limit respectively. When the reader returns `CatalogUnavailable`, the runner shall exit `4` and
+name the catalog failure. When a package names a dependency, the reader refuses it against the
+empty dependency map and the runner exits `2`.
+
+When the reader returns `Stopped`, the runner shall use the typed `Stop` exported by
+`filament-contract-model` to select the exit and diagnostic below. The diagnostic shall identify
+the package path and package-admission phase.
+
+| Stop | Exit | Diagnostic category and detail |
+| --- | --- | --- |
+| `ValueLimit` | `2` | Input value limit. Value dimension and unit, configured bound, and needed amount. |
+| `Physical(WorkspaceLimit)` | `2` | Reader storage limit. Storage class, configured live-byte bound, and requested amount. |
+| `Cancelled` | `4` | Reader operation cancelled. Exact cause, including a deadline cause when supplied. |
+| `Physical(Allocation)` | `4` | Host allocation failure. Exact requested bytes. |
+| `Physical(Capacity)` | `4` | Host capacity failure. Requested layout size in bytes or its unrepresentable status. |
+| `Semantic` | `4` | Unexpected reader stop. Typed semantic cause returned by the reader. |
+
+The diagnostic shall render `Needed::Exact(n)` as exactly `n`, `Needed::AtLeast(n)` as at least `n`,
+and `Needed::Unrepresentable` explicitly, with the unit when defined. When package admission fails,
+the runner shall return before query lowering, capability-root creation, or any `producer-execute`
+invocation. A new output destination stays absent and an existing destination retains its bytes.
 
 A contract package names no analysis request: it holds a semantic graph, a source map and per-request
 lowering accounting. This requirement therefore fixes the request, and no FSL-side declaring field is
@@ -139,6 +157,27 @@ The runner reads the selection as data and judges nothing about how it was built
 no approval state.
 
 ## Translation of an analysis_claim to an analysis statement
+
+The translator shall decode admitted literals through Contract Model using one
+translation-local workspace owner and bounded value profile for the request.
+The profile and live storage allowance are those of
+`CheckedPackageReadLimits::bounded()` and its `storage_bound()`. Literal decoding
+and Exact decimal rendering shall borrow that same owner. The existing expression
+and traversal limits still apply. Integer range endpoints and integer expression
+literals shall use the owning Exact canonical decimal spelling for signed
+128-bit conversion. Magnitudes wider than 128 bits are refused before decimal
+rendering. The signed conversion admits `i128::MIN` and `i128::MAX` and refuses
+positive `2^127`.
+
+When decoding a literal or rendering an integer returns a typed stop, the
+translation error shall retain the stop and the graph node whose literal or
+range member was read. When the runner receives that error, it shall use the same
+exit classes and cause fields as the package-admission stop table, identifying
+the package path, `semantic_graph.nodes[N]`, and the literal-translation phase.
+The runner shall return before output preflight, capability-root creation, or
+any `producer-execute` invocation. A new destination stays absent and an existing
+destination retains its bytes. An unsupported, mismatched, or out-of-range
+literal remains a translation refusal.
 
 The analysis API takes `StatementInput::from_clause(package, requirement, clause, environment)` over a
 `ContractPackage<TypedExpression>`, and `ContractPackageV1` holds a graph of `CheckedTerm` bodies. The
@@ -295,8 +334,9 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
   the `selection` member `{"excluded":[claim ids],"selected":[claim ids]}`, each list a strictly ascending
   sequence of `claim-N` by numeric `N` with no leading zero, `selected` non-empty and the two lists
   disjoint. `selected` names exactly the clauses of the report's assertions.
-- Exit status: `0` satisfied, `1` refuted, `2` usage or input error, `3` non-conclusive, `4`
-  publication or executor failure.
+- Exit status `0` means satisfied. Exit `1` means refuted. Exit `2` means usage or input error.
+  Exit `3` means a published non-conclusive differential report containing both engine records.
+  Exit `4` means a reader operation, literal translation, publication, or executor failure.
 - Human diagnostics on stderr only.
 
 ## Behavior
@@ -378,11 +418,18 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 - When a solver path, the `producer-execute` path or the parent directory of `--output` has a symbolic
   link in any component, the runner shall exit `2`, name the path on stderr and write no report,
   because `producer-execute` refuses such paths.
-- When an `analysis_claim` body is a Boolean-typed term that the translation of the previous section
-  cannot lower, the runner shall exit `2`, name the node as `semantic_graph.nodes[N]` on stderr and
-  write no report.
-- When the destination exists, its parent directory is missing or unwritable, or publication fails
-  ahead of the atomic rename, the runner shall exit `4` and leave the destination unmodified.
+- When translation refuses a Boolean `analysis_claim` because a term is unsupported or ill-typed
+  or a literal is out of range, the runner shall exit `2`, name the node as
+  `semantic_graph.nodes[N]` on stderr, and write no report. Typed translation stops use the
+  package-admission stop table for their exit classes.
+- When package admission and query translation succeed, the runner shall check for an existing
+  destination before creating the capability root.
+- When the output check finds an existing destination or a missing or unwritable parent directory
+  prevents capability-root creation, the runner shall exit `4`. A reader failure returned before
+  the output check keeps its package-admission exit status. An existing destination retains its
+  bytes in both cases.
+- When publication fails ahead of the atomic rename, the runner shall exit `4` and leave the
+  destination unmodified.
 - If publication fails with `published-durability-unknown`, the runner shall exit `4` and report that
   state on stderr.
 - The runner shall produce identical report bytes for identical package bytes, identical solver
@@ -409,17 +456,17 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 | FR-009-AC-3 | With results in which both solvers answer `unsat` for contradictory clauses, `run-package` exits `1` and the report records agreed status `refuted`. | Test |
 | FR-009-AC-4 | For each of the states `unavailable`, `timed_out`, `failed`, `refused`, `malformed_response`, `containment_failure` and `cancelled` returned for one engine, and for `sat` against `unsat` across engines, `run-package` exits `3` and the report retains both engine records. | Test |
 | FR-009-AC-5 | A `producer-execute` that cannot be started, that exits with status `2`, with status `1`, or with any other non-zero status, that is ended by a signal, that prints no result line, two lines, or a line that is not a `producer-execution-result/v1` document makes `run-package` exit `4` with the cause on stderr and no report file. | Test |
-| FR-009-AC-6 | A missing package file, a file `ContractPackageWireV1::read` refuses, a package that names a dependency, a package with no `analysis_claim`, a package with a non-Boolean `analysis_claim`, and a document one byte over the 1,048,576-byte `CheckedPackageReadLimits::bounded()` limit (an `Incomplete` result) each exit `2`, write no report and name the cause on stderr. A document exactly at the limit is not refused for size. | Test |
+| FR-009-AC-6 | A missing package file, a file `ContractPackageWireV1::read` refuses, a package that names a dependency, a package with no `analysis_claim`, a package with a non-Boolean `analysis_claim`, and a document one byte over the 1,048,576-byte `CheckedPackageReadLimits::bounded()` limit each exit `2`, write no report and name the cause on stderr. The production reader returns `Incomplete` with the byte limit for the over-limit document, with zero producer-execute calls. A document exactly at the limit passes the reader's size check. | Test |
 | FR-009-AC-7 | An unknown, repeated or missing argument and an option without a value each exit `2` with the usage on stderr and no report. | Test |
 | FR-009-AC-8 | Each of a relative, an empty, a non-UTF-8 and an over-long path, given in turn as `--z3`, `--cvc5` and `--producer-execute`, exits `2` and writes no report. | Test |
-| FR-009-AC-9 | An existing `--output` file, a missing parent directory and an unwritable parent directory each exit `4`; an existing destination keeps its bytes. | Test |
+| FR-009-AC-9 | Given successful package admission and query translation, an existing `--output` file, a missing parent directory and an unwritable parent directory each cause exit `4` during output preflight or capability-root creation. An existing destination keeps its bytes. The reader-stop cases with an existing destination give the package-admission exit and preserve the same bytes as specified in AC-40 and AC-41. | Test |
 | FR-009-AC-10 | A unit test of the runner function, injecting a directory-sync failure after rename through the publication seam of [TC-008](../test/TC-008-library-cli-atomic.md), shows the runner maps the `published-durability-unknown` publication error to exit `4` with that state named on stderr. | Test |
 | FR-009-AC-11 | Two runs over the same package bytes, executables and stub results, whose stub timings differ, write report files that are byte-identical once every `elapsedMs` field is set to `0`, and that differ in no other field. | Test |
 | FR-009-AC-12 | After a run the package file and its directory hold no added, removed or modified entry; the only entries added to the `--output` parent directory are the published report, and during the run a capability-root directory of mode `0700` that is gone after every exit path (conclusive, non-conclusive, exit `2`, exit `4`). | Test |
-| FR-009-AC-13 | `run-package --help` lists the five required arguments (`--package`, `--z3`, `--cvc5`, `--producer-execute`, `--output`), the one optional argument `--select`, six in all, and the exit classes `0` to `4`. | Inspection |
+| FR-009-AC-13 | `run-package --help` lists the five required arguments (`--package`, `--z3`, `--cvc5`, `--producer-execute`, `--output`) and includes `--select`. Its exit classes `0` to `4` state the published-report guarantee for exit `3` and reader operation and literal translation failures under exit `4`. The runner's library documentation describes the same exit behavior. | Inspection |
 | FR-009-AC-17 | For each row of the result-state table other than `completed`, a stub result of that state for one engine yields the stated engine outcome in the published report, the stated disposition, and exit `3`. For the `completed` row, the engine outcome is the classification the library gives the same bytes run directly and the exit status is the one the comparison gives (`0`, `1` or `3`). | Test |
 | FR-009-AC-18 | A symlinked component in `--z3`, `--cvc5`, `--producer-execute` or the `--output` parent each exits `2` and writes no report. | Test |
-| FR-009-AC-19 | A package whose Boolean `analysis_claim` term the translation cannot lower exits `2` naming the node as `semantic_graph.nodes[N]`, with no report. | Test |
+| FR-009-AC-19 | When translation refuses an unsupported or ill-typed term or an out-of-range literal in a Boolean `analysis_claim`, the runner exits `2`, names the node as `semantic_graph.nodes[N]`, and publishes no report. AC-43 covers typed translation stops. | Test |
 | FR-009-AC-20 | For a package with analysis claims at nodes `i` and `j`, the statements the translation builds have `ClauseRef` (`source.name`, `analysis`, `1`) with clause ids `claim-i` and `claim-j` in node order, one `RequirementRef` for both, and the execution point `Handler` named `analysis`; `from_clause` accepts both. A `source.name` that `PackageId::new` refuses exits `2` naming the package name. | Test |
 | FR-009-AC-21 | Each of `filament.op.boolean.not`, `and`, `or`, `implies`, `eq` and `ne`, applied to Boolean parameters, translates to the `ExpressionKind` and operator of the Terms table, and a Boolean `Literal` to `BooleanLiteral`; a claim that is a `Reference` to an expression node translates to the body of that node. | Test |
 | FR-009-AC-22 | Two claims that reference the same Boolean `value/parameter` node `N` yield one `ValueDeclaration` named `nN` of kind `Input` and type Boolean, referenced with observation `Current`, and the lowered query holds one variable symbol for it; two distinct parameter nodes yield two declarations. | Test |
@@ -442,29 +489,36 @@ Solver limits are `AdapterLimits::default()` of [NFR-001](../nonfunctional/NFR-0
 | FR-009-AC-37 | Regions are matched by exact comparison of `authority` and `identity`: a span differing in case, a leading `./`, a doubled separator or a trailing separator does not contain the region, and a span that then matches nothing exits `2` as an unmatched span. | Test |
 | FR-009-AC-38 | The six cases RP-SAT, RP-UNSAT, RP-UNSUPPORTED, RP-TIMEOUT, RP-MISSING-ENGINE and RP-DISAGREE of [TC-006](../test/TC-006-differential-counterexample.md), each over a package built at test time (FR-009-AC-27) and stub `producer-execute` results, run through `run_package` and through the spawned `run-package` binary with the same `--package`, `--z3`, `--cvc5`, `--producer-execute` and `--output` paths (the output removed between the two runs), give the same exit status (`0`, `1`, `2`, `3`, `3`, `3` in that order), no report for RP-UNSUPPORTED and a valid report for the others whose bytes are equal once every `elapsedMs` is `0`; for RP-UNSUPPORTED `RunnerError::message()` and the CLI stderr each name `semantic_graph.nodes[N]` and no `producer-execute` request is made; RP-TIMEOUT, RP-MISSING-ENGINE and RP-DISAGREE retain both engine records, record the dispositions `inconclusive`, `unavailable` and `disagreement`, and are never reported as `satisfied` or `refuted`. | Test |
 | FR-009-AC-39 | With the real `engineering-assurance` executable and real Z3 and cvc5, the RP-SAT package (`consistent()`) exits `0` with agreed status `satisfied` and the RP-UNSAT package (`contradictory()`) exits `1` with agreed status `refuted`, each with a report that validates; the test is skipped with a stated reason when the executable or either solver is absent, and a skip is not evidence for FR-009-AC-38. | Test |
-| FR-009-AC-40 | When `ContractPackageWireV1::read` returns `HostAllocationFailed` with its stage, locus, requested bytes and consumed bytes, the runner exits `4`, names the allocation failure and its stage in the diagnostic, and writes no report; it does not classify the package as refused or incomplete. | Test |
+| FR-009-AC-40 | Given an injected `Stopped(Physical(Allocation))` result, the runner exits `4` and names the package path, package-admission phase, allocation failure, and exact requested bytes. It makes zero producer-execute calls, creates no capability root, publishes no fresh report, and preserves the bytes of an existing destination. | Test |
+| FR-009-AC-41 | Given an injected result for each of the other stop rows, the runner gives the row's exit and diagnostic, including the package path, package-admission phase, and every applicable field. Across the cases, evidence includes each `Needed` representation and a deadline cancellation cause. Each case makes zero producer-execute calls, creates no capability root, leaves a fresh destination absent, and preserves an existing destination's bytes. Independent `Incomplete` and `Refused` or `CatalogUnavailable` controls retain their distinct causes and exit statuses. | Test |
+| FR-009-AC-42 | A canonical V1 package produced through Contract Model is admitted by the production V1 reader with the default limits. With only the node cap lowered to one less than the observed node count, the same reader returns `Incomplete` naming the node limit during package admission. The runner maps that result to exit `2`, with zero producer-execute calls and no report. | Test |
+| FR-009-AC-43 | A constrained translation workspace produces a typed stop while reading an integer range endpoint. A cancelled translation produces a typed stop while reading an expression literal. In each case the translation error exposes the owning stop and the affected graph node. The runner returns exit `2` for the workspace limit or `4` for cancellation and names the package path, affected graph node, literal-translation phase, and actual cause. It makes zero producer-execute calls, creates no capability root, leaves a fresh destination absent, and preserves an existing destination's bytes. | Test |
+| FR-009-AC-44 | The translation of integer range endpoints and integer expression literals preserves both signed 128-bit endpoints and refuses positive `2^127` with the existing range diagnostic for each path. | Test |
 | FR-009-AC-14 | A run with the real `engineering-assurance` executable and real Z3 and cvc5 on a contract-package fixture built at test time (FR-009-AC-27) exits `0` or `1` and its report validates; the test is skipped with a stated reason when either solver or the executable is absent. | Test |
 
 ## Dependencies
 
  [FR-005](./FR-005-evidence-cli.md) for report rendering, validation and publication;
 `engineering-assurance` FR-019 and FR-029 for `producer-execute`; `filament-contract-ir` for
-`filament.contract-package/v1` and `ContractPackageWireV1::read`; `filament-spec-language` for the FSL checked
-package that is lowered to the contract package.
+`filament.contract-package/v1`, `ContractPackageWireV1::read`, and the reader's typed `Stop`,
+`PhysicalStop`, and `Needed` exports from `filament-contract-model`;
+`filament-spec-language` for the FSL checked package that is lowered to the contract package.
+
+Injected reader results establish the adapter's mapping. The production plain V1 reader creates
+its own cancellation handle. Evidence for a production `Stopped` outcome requires that the
+production reader return that outcome.
 
 ### Gaps
 
-The following gaps were measured against the current code. They are preconditions of an implementing
-change, and none is closed by invented behaviour here.
+The following notes describe implementation gaps and integration boundaries. Live FSL-source
+qualification belongs to the separate differential integration in item 1.
 
-1. `filament-spec-language` has no production step that produces a contract package. The only call of
-   `CheckedPackageV2::lower` in its `fsl-package` sources is the `cfg(test)` module
-   `fsl-package/src/emit/extent_agreement.rs`, and no `filament.contract-package/v1` document is committed.
-   FSL's `checked_handoff::write` writes a checked-package handoff directory. FSL emits no `analysis_claim` node today: the only use of `ClaimForm::AnalysisClaim` in its sources
-   is the admission-corpus test `fsl-package/src/emit/tests/admission_corpus.rs`, so a package lowered
-   from FSL's `examples/checked-handoff/` units has no analysable clause and the runner exits `2` on
-   it. Fixtures that reach exit `0` or `1` are built at test time (FR-009-AC-27) and are not
-   committed.
+1. The current direct path selects `analysis_claim` from packages lowered by Contract Model.
+   The published native FSL path emits declared claim families, so live FSL-source evidence for the
+   direct path is pending. The separate differential integration requires a reviewed adapter for
+   supported native claim families that preserves exact selected identities, original source regions,
+   and clause semantics. The adapter must surface unsupported families explicitly. Live qualification
+   for that integration requires a published differential report with both engine records.
 2. The analysis API takes `StatementInput` built from `ContractPackage<TypedExpression>` and a
    `DeclarationEnvironment`, and `ContractPackageV1` holds a semantic graph of checked terms. Selection
    of the analysable clauses and the translation of an `analysis_claim` body into a statement are
@@ -477,16 +531,11 @@ change, and none is closed by invented behaviour here.
    only, with no Cargo dependency on `engineering-assurance`.
 5. Integer types, operation rows and overflow policy are defined by FR-010 and FR-012, which extend this
    requirement; the package has no overflow policy field, and FR-012 states the mapping.
-6. The original implementation's `filament-contract-model` revision predates the `CatalogUnavailable`
-   variant of `ContractPackageReadResult` delivered by the `filament-contract-ir` branch. The lock now
-   selects `filament-contract-model` 0.1.3, whose reader also distinguishes `HostAllocationFailed` and
-   whose `CheckedTerm` carries `temporal_profile` and `binder` data. The runner treats host allocation
-   failure as exit `4`, separate from an input refusal or exhausted limit.
-7. Whether the `source` reference and byte region of an `analysis_claim` node of a package lowered from QSL
-   spell the QSL file and cover the declaration text that a caller selects is decided by the producer of
-   `analysis_claim` nodes (QSL-1900, cited by VER-98), which is not defined here. Until it holds, a
-   selection built from real QSL source cannot be exercised end to end; tests build packages whose
-   regions are set at test time (FR-009-AC-27).
+6. The runner's typed stop mapping depends on the Contract Model package reader and its crate-root
+   stop exports. Allocation, cancellation, capacity, semantic, and limit diagnostics use the fields of
+   the returned stop.
+7. The package producer owns the `source` reference and byte region of each selected declaration.
+   Live runs that use a selection require the producer's actual source identities and regions.
 8. `run-package --select` is specified in this requirement and implemented by VER-100 and VER-102
    (Backlog). Until they land, FR-009-AC-29 to AC-37 have no implementation or tagged test; only the
    report validation and schema behavior of FR-005-AC-7 is implemented.

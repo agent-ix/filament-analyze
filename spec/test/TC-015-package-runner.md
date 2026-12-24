@@ -24,8 +24,9 @@ oversized documents made by byte-level mutation of a built one, and one produced
 `examples/checked-handoff/` units and model (referenced by checkout path, not copied), admit the written
 checked package, lower it with `CheckedPackageV2::lower` (requested keys: every claim node key of the package;
 profile: `CompleteLoweringProfileV2` with authority `filament-analyze`, identity `run-package-test`, no
-required source selections, `supported_tags` `CheckedNodeTag::ALL`, `require_bounds` true and
-`work_limit` `u64::MAX`), and use the canonical bytes of the resulting `CompleteContractPackageV2`.
+required source selections, `supported_tags` `CheckedNodeTag::ALL`, `require_bounds` true; `Bounds`
+with every `ValueLimits` field `u64::MAX` and a new `Cancel`; a `StorageBudget` of class `Workspace` with
+bound `u64::MAX`), and use the canonical bytes of the resulting `CompleteContractPackageV2`.
 Because FSL emits no `analysis_claim` today, this package has no analysable clause: the runner must
 exit `2` on it. The exit `0`/`1` cases use the built packages. Use a
 stub `producer-execute` script that logs each request and returns canned

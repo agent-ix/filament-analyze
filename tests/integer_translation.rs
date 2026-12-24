@@ -6,8 +6,8 @@
 
 use filament_analyze::{translate_analysis_claims, TranslationErrorKind};
 use filament_contract_model::{
-    ComparisonOperator, ContractPackageV1, Expression, ExpressionKind, IntegerDomain,
-    NumericOperator, OverflowPolicy, ValueDeclarationKind, ValueType,
+    CheckedPackageRefusalCode, ComparisonOperator, ContractPackageV1, Expression, ExpressionKind,
+    IntegerDomain, NumericOperator, OverflowPolicy, ValueDeclarationKind, ValueType,
 };
 use ix_trace_rs::trace;
 
@@ -392,12 +392,20 @@ fn division_remainder_and_modulus_are_refused_at_the_application() {
 #[trace("FR-012-AC-3")]
 #[test]
 fn an_integer_reference_cycle_is_refused() {
-    let (document, claim, [first, second]) = integer_cycle_document();
-    let (package, error) = refusal(&document, &[&claim]);
-    assert_eq!(error.kind(), TranslationErrorKind::CannotLower, "{error}");
-    assert!(error.message().contains("cycle"), "{error}");
-    let named = error.node().expect("a node");
-    assert!([index(&package, &first), index(&package, &second)].contains(&named));
+    let (document, _, _) = integer_cycle_document();
+    let refusal = document.refusal();
+    assert_eq!(
+        refusal.code,
+        CheckedPackageRefusalCode::InvalidSemanticGraph
+    );
+    assert_eq!(
+        refusal.loci[0]
+            .path
+            .as_ref()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("/semantic_graph/nodes/6")
+    );
 }
 
 #[trace("FR-012-AC-5")]

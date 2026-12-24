@@ -12,6 +12,7 @@ use filament_contract_model::{
     CompleteLoweringRecordV2, ContractPackageReadResult, ContractPackageV1, ContractPackageWireV1,
     ExpressionKind, LoweringProfileRef, StateObservation,
 };
+use filament_exact::{Bounds, Cancel, StorageBudget, StorageClass, ValueLimits};
 use serde_json::{json, Value};
 
 pub const PACKAGE: &str = "test/pkg";
@@ -774,9 +775,25 @@ impl Document {
             required_source_selections: Vec::new(),
             supported_tags: CheckedNodeTag::ALL.iter().copied().collect(),
             require_bounds: true,
-            work_limit: u64::MAX,
         };
-        let result = checked.lower(&keys, &profile);
+        let values = ValueLimits {
+            integer_bits: u64::MAX,
+            decimal_digits: u64::MAX,
+            scale_expansion: u64::MAX,
+            text_input_bytes: u64::MAX,
+            text_scalars: u64::MAX,
+            normalized_scalars: u64::MAX,
+            unit_edges: u64::MAX,
+            value_occurrences: u64::MAX,
+        };
+        let result = checked
+            .lower(
+                &keys,
+                &profile,
+                &Bounds::new(values, Cancel::new()),
+                &StorageBudget::new(StorageClass::Workspace, u64::MAX),
+            )
+            .expect("lowering completes within the unbounded profile");
         for record in &result.records {
             assert!(
                 matches!(record, CompleteLoweringRecordV2::Lowered { .. }),

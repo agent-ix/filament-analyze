@@ -24,8 +24,9 @@ oversized documents made by byte-level mutation of a built one, and one produced
 `examples/checked-handoff/` units and model (referenced by checkout path, not copied), admit the written
 checked package, lower it with `CheckedPackageV2::lower` (requested keys: every claim node key of the package;
 profile: `CompleteLoweringProfileV2` with authority `filament-analyze`, identity `run-package-test`, no
-required source selections, `supported_tags` `CheckedNodeTag::ALL`, `require_bounds` true and
-`work_limit` `u64::MAX`), and use the canonical bytes of the resulting `CompleteContractPackageV2`.
+required source selections, `supported_tags` `CheckedNodeTag::ALL`, `require_bounds` true; `Bounds`
+with every `ValueLimits` field `u64::MAX` and a new `Cancel`; a `StorageBudget` of class `Workspace` with
+bound `u64::MAX`), and use the canonical bytes of the resulting `CompleteContractPackageV2`.
 Because FSL emits no `analysis_claim` today, this package has no analysable clause: the runner must
 exit `2` on it. The exit `0`/`1` cases use the built packages. Use a
 stub `producer-execute` script that logs each request and returns canned
@@ -59,7 +60,7 @@ with real or stub solvers. Cases:
     unit test shows: clause and requirement identity and anchor (AC-20), each operator row (AC-21),
     parameter declarations and shared symbols (AC-22), spans (AC-24), and determinism over two runs
     (AC-26). For the refusals the unit test shows that the translation returns a refusal naming
-    `semantic_graph.nodes[N]` (AC-23: each construct, the cycle, the depth of 128 against 129, the node
+    `semantic_graph.nodes[N]` (AC-23: each construct, the depth of 128 against 129, the node
     count of 10,000 against 10,001, the total count over claims sharing one tree and the 61-node
     shared-subterm chain, which returns within the time of a normal run; AC-24: a node with empty
     occurrences). The `integer_range`-typed parameter as a claim body is refused as a non-Boolean claim

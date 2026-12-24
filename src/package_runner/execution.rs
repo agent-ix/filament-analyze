@@ -737,11 +737,12 @@ mod tests {
         read_bounded_reader, read_contract_package, record_reached_node, run_package_with,
     };
     use crate::{
-        package_translation::translate_with_literal_budget, translate_analysis_claims_for_request,
+        package_translation::{translate_with_literal_budget, LiteralBudget},
+        translate_analysis_claims_for_request,
     };
     use filament_contract_model::{
         CheckedNodeId, CheckedPackageLimit, CheckedPackageReadLimits, CheckedTerm,
-        ContractPackageReadResult, NativeJoinBudget, Needed, PhysicalStop, Stop,
+        ContractPackageReadResult, Needed, PhysicalStop, Stop,
     };
     use filament_exact::{CancelCause, LimitKind, SemanticStop, StorageClass};
     use ix_trace_rs::trace;
@@ -964,11 +965,10 @@ mod tests {
             "scalar_type/boolean",
         );
         let claim = document.claim(&compare);
-        let limits = CheckedPackageReadLimits::bounded();
         assert_literal_translation_stop(
             &document.bytes(&[&claim]),
             &range,
-            &NativeJoinBudget::new(limits.work, 0),
+            &LiteralBudget::new(0),
             EXIT_USAGE,
             |stop| {
                 assert!(
@@ -993,9 +993,8 @@ mod tests {
         let mut document = Document::new();
         let literal = document.literal(true);
         let claim = document.claim(&literal);
-        let limits = CheckedPackageReadLimits::bounded();
-        let budget = NativeJoinBudget::new(limits.work, limits.storage_bound());
-        budget.bounds().cancel().cancel(CancelCause::Deadline);
+        let budget = LiteralBudget::new(CheckedPackageReadLimits::bounded().storage_bound());
+        budget.bounds.cancel().cancel(CancelCause::Deadline);
         assert_literal_translation_stop(
             &document.bytes(&[&claim]),
             &literal,
@@ -1016,7 +1015,7 @@ mod tests {
     fn assert_literal_translation_stop(
         bytes: &[u8],
         label: &str,
-        budget: &NativeJoinBudget,
+        budget: &LiteralBudget,
         exit: u8,
         check_stop: impl Fn(&Stop),
         detail: &str,

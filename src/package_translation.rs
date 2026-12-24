@@ -1233,6 +1233,62 @@ impl<'a> Walker<'a> {
         }
     }
 
+    /// Lowers a literal term. It stays out of line so that its locals are not part
+    /// of the stack frame `produce` holds at every level of the expression tree.
+    #[inline(never)]
+    fn literal(
+        &mut self,
+        term: &'a CheckedTerm,
+        type_id: &CheckedNodeId,
+        node: usize,
+        depth: usize,
+        want: Class,
+    ) -> Result<Expression, TranslationError> {
+        let kind = match (self.read_literal(term, node)?, want) {
+            (Some(CheckedLiteralValue::Boolean(value)), Class::Boolean)
+                if self.is_boolean_type(type_id) =>
+            {
+                ExpressionKind::BooleanLiteral { value }
+            }
+            (Some(literal @ CheckedLiteralValue::Integer(_)), Class::Integer)
+                if self.class_of_type(type_id) == Some(Class::Integer) =>
+            {
+                let value = self
+                    .signed_integer(literal, node)?
+                    .ok_or_else(|| cannot_lower(node, "the literal exceeds 128 bits"))?;
+                ExpressionKind::IntegerLiteral {
+                    value,
+                    value_type: self.integer_type(type_id, node)?,
+                }
+            }
+            (Some(CheckedLiteralValue::Enum(variant)), Class::Datatype) => {
+                let ValueType::Enum { name } = self.datatype(type_id, node, 1)? else {
+                    return Err(cannot_lower(node, "the enum literal is not of an enum"));
+                };
+                ExpressionKind::EnumLiteral {
+                    enumeration: name,
+                    variant: SymbolName::new(variant)
+                        .map_err(|diagnostic| cannot_lower(node, diagnostic.message))?,
+                }
+            }
+            (Some(CheckedLiteralValue::None), Class::Datatype) => {
+                let value_type = self.datatype(type_id, node, 1)?;
+                if !matches!(value_type, ValueType::Option { .. }) {
+                    return Err(cannot_lower(node, "the none literal is not of an option"));
+                }
+                ExpressionKind::OptionNone { value_type }
+            }
+            _ => {
+                return Err(cannot_lower(
+                    node,
+                    format!("the literal is not {} literal", want.name()),
+                ))
+            }
+        };
+        self.count(node, depth)?;
+        Ok(self.make(kind))
+    }
+
     #[implements("FR-034-AC-1")]
     #[implements("FR-034-AC-2")]
     #[implements("FR-034-AC-7")]
@@ -1245,51 +1301,7 @@ impl<'a> Walker<'a> {
         want: Class,
     ) -> Result<Expression, TranslationError> {
         match term {
-            CheckedTerm::Literal { type_id, .. } => {
-                let kind = match (self.read_literal(term, node)?, want) {
-                    (Some(CheckedLiteralValue::Boolean(value)), Class::Boolean)
-                        if self.is_boolean_type(type_id) =>
-                    {
-                        ExpressionKind::BooleanLiteral { value }
-                    }
-                    (Some(literal @ CheckedLiteralValue::Integer(_)), Class::Integer)
-                        if self.class_of_type(type_id) == Some(Class::Integer) =>
-                    {
-                        let value = self
-                            .signed_integer(literal, node)?
-                            .ok_or_else(|| cannot_lower(node, "the literal exceeds 128 bits"))?;
-                        ExpressionKind::IntegerLiteral {
-                            value,
-                            value_type: self.integer_type(type_id, node)?,
-                        }
-                    }
-                    (Some(CheckedLiteralValue::Enum(variant)), Class::Datatype) => {
-                        let ValueType::Enum { name } = self.datatype(type_id, node, 1)? else {
-                            return Err(cannot_lower(node, "the enum literal is not of an enum"));
-                        };
-                        ExpressionKind::EnumLiteral {
-                            enumeration: name,
-                            variant: SymbolName::new(variant)
-                                .map_err(|diagnostic| cannot_lower(node, diagnostic.message))?,
-                        }
-                    }
-                    (Some(CheckedLiteralValue::None), Class::Datatype) => {
-                        let value_type = self.datatype(type_id, node, 1)?;
-                        if !matches!(value_type, ValueType::Option { .. }) {
-                            return Err(cannot_lower(node, "the none literal is not of an option"));
-                        }
-                        ExpressionKind::OptionNone { value_type }
-                    }
-                    _ => {
-                        return Err(cannot_lower(
-                            node,
-                            format!("the literal is not {} literal", want.name()),
-                        ))
-                    }
-                };
-                self.count(node, depth)?;
-                Ok(self.make(kind))
-            }
+            CheckedTerm::Literal { type_id, .. } => self.literal(term, type_id, node, depth, want),
             CheckedTerm::Application {
                 operation,
                 arguments,

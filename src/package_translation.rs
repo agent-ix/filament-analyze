@@ -18,14 +18,15 @@ use filament_contract_model::{
     Clause, ClauseId, ClauseKind, CollectionType, ComparisonOperator, CompositeTypeForm,
     ContractPackage, ContractPackageV1, DeclarationEnvironment, Diagnostic, EnumDeclaration,
     EnumVariantDeclaration, ExecutionPoint, ExecutionPointName, Expression, ExpressionForm,
-    ExpressionKind, IntegerDomain, IntegerType, NativeJoinBudget, NumericOperator, OverflowPolicy,
-    PackageId, QuantifierDomain, QuantifierKind, RecordDeclaration, RecordFieldDeclaration,
-    Requirement, RequirementId, RequirementRef, RequirementRevision, ScalarTypeForm, SchemaVersion,
+    ExpressionKind, IntegerDomain, IntegerType, NumericOperator, OverflowPolicy, PackageId,
+    QuantifierDomain, QuantifierKind, RecordDeclaration, RecordFieldDeclaration, Requirement,
+    RequirementId, RequirementRef, RequirementRevision, ScalarTypeForm, SchemaVersion,
     SourceDocumentId, SourceIdentity, SourceLocation, SourceRevision, SourceSpan, StateObservation,
     Stop, SymbolName, TypeDeclaration, TypedExpression, ValueDeclaration, ValueDeclarationKind,
     ValueForm, ValueType, MAX_EXPRESSION_NODES,
 };
 
+use filament_exact::{Bounds, Cancel, StorageBudget, StorageClass, ValueLimits};
 use ix_trace_rs::implements;
 
 use crate::{
@@ -195,6 +196,35 @@ impl fmt::Display for TranslationError {
 
 impl std::error::Error for TranslationError {}
 
+/// The bounded value profile and the one live workspace owner that literal
+/// decoding and decimal rendering borrow for a translation.
+pub(crate) struct LiteralBudget {
+    pub(crate) bounds: Bounds,
+    pub(crate) storage: StorageBudget,
+}
+
+impl LiteralBudget {
+    /// The reader's bounded value profile over a workspace of `storage_bound` live bytes.
+    #[implements("FR-009-AC-43")]
+    pub(crate) fn new(storage_bound: u64) -> Self {
+        let limits = CheckedPackageReadLimits::bounded();
+        let values = ValueLimits {
+            integer_bits: limits.bytes.saturating_mul(4),
+            decimal_digits: limits.bytes,
+            scale_expansion: limits.bytes,
+            text_input_bytes: limits.bytes,
+            text_scalars: limits.bytes,
+            normalized_scalars: limits.bytes,
+            unit_edges: limits.edges,
+            value_occurrences: limits.occurrences,
+        };
+        Self {
+            bounds: Bounds::new(values, Cancel::new()),
+            storage: StorageBudget::new(StorageClass::Workspace, storage_bound),
+        }
+    }
+}
+
 /// The in-memory result of translating a contract package.
 #[derive(Clone, Debug)]
 pub struct AnalysisTranslation {
@@ -293,8 +323,7 @@ pub fn translate_analysis_claims_for_request(
     selected_claims: Option<&BTreeSet<usize>>,
     requested: RunPackageRequest,
 ) -> Result<AnalysisTranslation, TranslationError> {
-    let limits = CheckedPackageReadLimits::bounded();
-    let literal_budget = NativeJoinBudget::new(limits.work, limits.storage_bound());
+    let literal_budget = LiteralBudget::new(CheckedPackageReadLimits::bounded().storage_bound());
     translate_with_literal_budget(package, selected_claims, requested, &literal_budget)
 }
 
@@ -303,7 +332,7 @@ pub(crate) fn translate_with_literal_budget(
     package: &ContractPackageV1,
     selected_claims: Option<&BTreeSet<usize>>,
     requested: RunPackageRequest,
-    literal_budget: &NativeJoinBudget,
+    literal_budget: &LiteralBudget,
 ) -> Result<AnalysisTranslation, TranslationError> {
     let claims = analysis_claim_indices(package);
     if claims.is_empty() {
@@ -658,7 +687,7 @@ impl SpanSource<'_> {
 /// The recursive translation of one claim at a time.
 struct Walker<'a> {
     spans: &'a SpanSource<'a>,
-    literal_budget: &'a NativeJoinBudget,
+    literal_budget: &'a LiteralBudget,
     /// The enum and record declarations of the types reached, by type node, in node order.
     types: BTreeMap<usize, TypeDeclaration>,
     /// Record type nodes whose fields are being declared, to refuse a cycle.
@@ -1083,7 +1112,7 @@ impl<'a> Walker<'a> {
         term: &'term CheckedTerm,
         node: usize,
     ) -> Result<Option<CheckedLiteralValue<'term>>, TranslationError> {
-        term.literal_read(self.literal_budget.bounds(), self.literal_budget.storage())
+        term.literal_read(&self.literal_budget.bounds, &self.literal_budget.storage)
             .map(|read| read.map(|read| read.value))
             .map_err(|stop| TranslationError::stopped_literal(node, stop))
     }
@@ -1100,7 +1129,7 @@ impl<'a> Walker<'a> {
             return Ok(None);
         }
         let decimal = number
-            .to_decimal_text(self.literal_budget.bounds(), self.literal_budget.storage())
+            .to_decimal_text(&self.literal_budget.bounds, &self.literal_budget.storage)
             .map_err(|stop| TranslationError::stopped_literal(node, stop))?;
         Ok(decimal.as_str().parse().ok())
     }
